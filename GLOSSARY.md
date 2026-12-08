@@ -6,19 +6,27 @@ A self-hosted household command center that shows one household's schedule and r
 
 ### Setup
 
+**Household**:
+One family using Family Hub; it owns its Members, Devices, Dashboards and calendars, and nothing it owns is visible to another Household.
+_Avoid_: Family, tenant, account, organization
+
 **Deployment**:
-One installation of Family Hub serving exactly one household, with all household-specific details supplied by its own configuration.
-_Avoid_: Instance, tenant, site
+One running installation of Family Hub, which may serve many Households.
+_Avoid_: Instance, site, environment
 
 **Operator**:
-The person who installs and configures a Deployment; the only role with administrative control.
+The person or business that runs a Deployment; operates the service but does not manage any Household's contents.
 _Avoid_: Admin, owner, superuser
 
 ### People
 
 **Member**:
-A person in the household who appears on Dashboards and can be assigned things; a Member never needs to sign in.
+A person in a Household who appears on Dashboards and can be assigned things; most Members never sign in.
 _Avoid_: User, profile, account, family member
+
+**Guardian**:
+A Member who can sign in and manage their Household; a Household may have several, all with equal rights.
+_Avoid_: Parent, admin, owner, user
 
 ### Screens
 
@@ -35,6 +43,10 @@ Something a specific Device is permitted to do on the household's behalf, such a
 _Avoid_: Command, permission, write
 
 ### Schedule
+
+**Calendar**:
+An external calendar a Household imports Events from, mapped to particular Members or to everyone.
+_Avoid_: Feed, source, integration
 
 **Event**:
 A dated happening imported from an external calendar; Family Hub shows Events but does not author them.

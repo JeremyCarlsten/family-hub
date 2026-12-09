@@ -141,6 +141,21 @@ export default async function KindleGuidePage() {
             <Path>Settings → Frontlight</Path>: zero.
           </li>
           <li>
+            Keep the screen clean of ghosting:
+            <ul className="mt-1 flex list-[circle] flex-col gap-1 pl-6">
+              <li>
+                <Path>Tools → TRMNL Display → E-ink refresh type</Path>: <strong>Full</strong>. The default, UI, leaves faint traces of
+                earlier screens that build up over the day. Full clears the screen each time, at the cost of a brief black flash.
+              </li>
+              <li>
+                <Path>Tools → TRMNL Display → Hide status notifications</Path>, so the &ldquo;Screen updated&rdquo; messages don&apos;t
+                leave their own marks. Errors still show.
+              </li>
+            </ul>
+            The plugin redraws at every check-in, even when nothing changed, so with Full the screen flashes once per poll interval
+            (never during quiet hours). If the flash bothers you, try Flash UI, or raise the Kindle&apos;s interval on the Devices page.
+          </li>
+          <li>
             <Path>Tools → TRMNL Display → Dashboard gestures</Path>: &ldquo;Hold closes, tap fetches a new screen&rdquo;, so a passing
             tap refreshes instead of closing it.
           </li>
@@ -150,7 +165,7 @@ export default async function KindleGuidePage() {
         </ul>
         <p>
           The Kindle checks in at the poll interval set for it on the Devices page (5 minutes by default) and only downloads a new
-          image when the Dashboard has changed. If text looks smeared, set <Path>E-ink refresh type</Path> to Full.
+          image when the Dashboard has changed.
         </p>
       </Step>
 

@@ -18,6 +18,10 @@ export const env = {
   get renderSecret() {
     return required('RENDER_SECRET');
   },
+  /** Whether this Deployment has a Google OAuth client configured. */
+  get googleConfigured() {
+    return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  },
   get google() {
     return {
       clientId: required('GOOGLE_CLIENT_ID'),

@@ -171,6 +171,11 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               <button className={quiet}>Disconnect</button>
             </form>
           </div>
+) : !env.googleConfigured ? (
+          <p className="rounded bg-amber-50 p-3 text-amber-900">
+            Google Calendar isn&apos;t set up on this server yet. The Operator needs to add a Google OAuth client ID and secret to the
+            server&apos;s environment (see <code>.env.example</code>).
+          </p>
         ) : (
           <a href="/api/google/connect" className={`${button} self-start`}>Connect Google Calendar (read-only)</a>
         )}

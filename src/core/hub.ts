@@ -89,7 +89,7 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
     const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
-    const weather = await weatherFor(household);
+    const weather = !dashboard.showWeather ? { days: null, refreshing: false } : await weatherFor(household);
     const content = buildDashboard({ household, dashboard, members, calendars: withEvents, weather: weather.days, now: clock.now() });
     return { content, household, refreshing: due.length > 0 || weather.refreshing };
   }
@@ -242,9 +242,10 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       },
     },
     dashboards: {
-      create: (householdId: string, d: { name: string; memberIds: string[] }) => store.createDashboard({ householdId, ...d }),
+      create: (householdId: string, d: { name: string; memberIds: string[]; showWeather?: boolean }) =>
+        store.createDashboard({ householdId, name: d.name, memberIds: d.memberIds, showWeather: d.showWeather ?? true }),
       list: (householdId: string) => store.listDashboards(householdId),
-      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[] }) {
+      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[]; showWeather?: boolean }) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
         await store.updateDashboard(dashboardId, patch);
       },
@@ -268,7 +269,14 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       /** Enroll a Device. Its credential is returned once and only its hash is kept. */
       async create(
         householdId: string,
-        d: { dashboardId: string; width: number; height: number; orientation: 'portrait' | 'landscape'; pollIntervalSeconds?: number; grayLevels?: number },
+        d: {
+          dashboardId: string;
+          width: number;
+          height: number;
+          orientation: 'portrait' | 'landscape';
+          pollIntervalSeconds?: number;
+          grayLevels?: number;
+        },
       ) {
         await owned(householdId, store.getDashboard(d.dashboardId), 'Dashboard');
         const { credential, credentialHash } = newCredential();

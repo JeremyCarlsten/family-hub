@@ -49,6 +49,8 @@ export interface Dashboard {
   householdId: string;
   name: string;
   memberIds: string[];
+  /** Show the Household's weather (when it has a place set). */
+  showWeather: boolean;
 }
 
 export interface Device {

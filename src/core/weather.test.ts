@@ -4,8 +4,8 @@ import type { DailyForecast } from './weather';
 
 const springfield = { name: 'Springfield', latitude: 39.8, longitude: -89.65 };
 const forecast: DailyForecast[] = [
-  { date: '2026-12-08', highC: 11.1, lowC: 3.3, precipitationChance: 60, condition: 'Showers' },
-  { date: '2026-12-09', highC: -1, lowC: -8, precipitationChance: 10, condition: 'Clear' },
+  { date: '2026-12-08', highC: 11.1, lowC: 3.3, precipitationChance: 60, condition: 'Showers', icon: 'rain', windKph: 19.3 },
+  { date: '2026-12-09', highC: -1, lowC: -8, precipitationChance: 10, condition: 'Clear', icon: 'clear', windKph: 8 },
 ];
 
 // Default clock: 2026-12-08 15:00 UTC = Tuesday 9:00 AM in America/Chicago.
@@ -42,6 +42,19 @@ describe('Weather', () => {
   it('uses °C when the Household chooses it', async () => {
     const text = await (await household({ unit: 'celsius' })).viewAfterRefresh();
     expect(text).toContain('11° / 3°');
+  });
+
+  it("shows the day's strongest wind, in mph alongside °F and km/h alongside °C", async () => {
+    expect(await (await household()).viewAfterRefresh()).toContain('Wind 12 mph');
+    expect(await (await household({ unit: 'celsius' })).viewAfterRefresh()).toContain('Wind 19 km/h');
+  });
+
+  it('still shows a forecast saved before wind was recorded, without the wind', async () => {
+    const t = await household();
+    t.weather.setForecast([{ date: '2026-12-08', highC: 11.1, lowC: 3.3, precipitationChance: 60, condition: 'Showers' }]);
+    const text = await t.viewAfterRefresh();
+    expect(text).toContain('52° / 38°');
+    expect(text).not.toContain('Wind');
   });
 
   it("shows tomorrow's forecast once the Dashboard switches to tomorrow", async () => {
@@ -87,6 +100,20 @@ describe('Weather', () => {
     const text = await t.viewAfterRefresh();
     expect(t.weather.fetchCount).toBe(2);
     expect(text).toContain('Showers');
+  });
+
+  it('leaves weather off a Dashboard whose Guardian turned it off, and fetches none for it', async () => {
+    const t = await household();
+    const [dashboard] = await t.hub.dashboards.list(t.household.id);
+    await t.hub.dashboards.update(t.household.id, dashboard.id, { showWeather: false });
+    const text = await t.viewAfterRefresh();
+    expect(text).not.toContain('°');
+    expect(t.weather.fetchCount).toBe(0);
+  });
+
+  it('shows weather on new Dashboards', async () => {
+    const t = await household();
+    expect((await t.hub.dashboards.list(t.household.id))[0].showWeather).toBe(true);
   });
 
   it("never shows one place's forecast for another after the location changes", async () => {

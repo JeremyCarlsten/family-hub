@@ -9,6 +9,9 @@ alter table public.households
     (weather_name is null) = (weather_latitude is null) and (weather_latitude is null) = (weather_longitude is null)
   );
 
+-- Each Dashboard can leave the weather off.
+alter table public.dashboards add column show_weather boolean not null default true;
+
 -- The last forecast fetched for a Household's location: refreshed on Device polls (server) and previews (Guardians).
 create table public.household_weather (
   household_id uuid primary key references public.households (id) on delete cascade,

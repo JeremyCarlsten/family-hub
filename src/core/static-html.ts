@@ -2,7 +2,15 @@ import { isValidElement, type ReactNode } from 'react';
 
 const UNITLESS = new Set(['flex', 'flexGrow', 'flexShrink', 'fontWeight', 'lineHeight', 'opacity', 'zIndex', 'order']);
 const VOID = new Set(['meta', 'link', 'br', 'hr', 'img', 'input']);
-const ATTR_NAMES: Record<string, string> = { className: 'class', htmlFor: 'for', charSet: 'charset' };
+const ATTR_NAMES: Record<string, string> = {
+  className: 'class',
+  htmlFor: 'for',
+  charSet: 'charset',
+  // SVG presentation attributes are hyphenated in markup.
+  strokeWidth: 'stroke-width',
+  strokeLinecap: 'stroke-linecap',
+  strokeLinejoin: 'stroke-linejoin',
+};
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 

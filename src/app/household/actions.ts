@@ -148,13 +148,20 @@ export async function disconnectGoogle() {
 
 export async function createDashboard(f: FormData) {
   const { hub, householdId } = await requireGuardian();
-  await hub.dashboards.create(householdId, { name: text(f, 'name'), memberIds: f.getAll('memberIds').map(String) });
+  await hub.dashboards.create(householdId, {
+    name: text(f, 'name'),
+    memberIds: f.getAll('memberIds').map(String),
+    showWeather: f.get('showWeather') === 'on',
+  });
   done();
 }
 
 export async function updateDashboard(f: FormData) {
   const { hub, householdId } = await requireGuardian();
-  await hub.dashboards.update(householdId, text(f, 'dashboardId'), { memberIds: f.getAll('memberIds').map(String) });
+  await hub.dashboards.update(householdId, text(f, 'dashboardId'), {
+    memberIds: f.getAll('memberIds').map(String),
+    showWeather: f.get('showWeather') === 'on',
+  });
   done();
 }
 

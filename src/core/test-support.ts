@@ -1,6 +1,7 @@
 import { createHub, type Hub } from './hub';
 import { createMemoryStore } from './memory-store';
 import type { CalendarProvider, ProviderEvent } from './calendar-provider';
+import type { DailyForecast, WeatherProvider } from './weather';
 
 /** A calendar provider whose Events the test controls, and which can be told to fail. */
 export class FakeCalendarProvider implements CalendarProvider {
@@ -27,6 +28,27 @@ export class FakeCalendarProvider implements CalendarProvider {
   }
 }
 
+/** A weather provider whose forecast the test controls, and which can be told to fail. */
+export class FakeWeatherProvider implements WeatherProvider {
+  private days: DailyForecast[] = [];
+  private failing = false;
+  fetchCount = 0;
+
+  setForecast(days: DailyForecast[]) {
+    this.days = days;
+  }
+
+  fail() {
+    this.failing = true;
+  }
+
+  async dailyForecast(): Promise<DailyForecast[]> {
+    this.fetchCount++;
+    if (this.failing) throw new Error('weather unavailable');
+    return this.days;
+  }
+}
+
 export class FixedClock {
   constructor(private instant: Date) {}
   now = () => this.instant;
@@ -41,11 +63,13 @@ export class FixedClock {
 export function createTestHub(startIso = '2026-12-08T15:00:00Z') {
   const clock = new FixedClock(new Date(startIso));
   const calendars = new FakeCalendarProvider();
+  const weather = new FakeWeatherProvider();
   const deferred: (() => Promise<unknown>)[] = [];
   const hub: Hub = createHub({
     store: createMemoryStore(),
     clock,
     calendarProvider: calendars,
+    weatherProvider: weather,
     renderSecret: 'test-render-secret',
     defer: (work) => {
       deferred.push(work);
@@ -55,7 +79,8 @@ export function createTestHub(startIso = '2026-12-08T15:00:00Z') {
     hub,
     clock,
     calendars,
-    /** Wait for background work (lazy Calendar refreshes) scheduled after responses. */
+    weather,
+    /** Wait for background work (lazy Calendar and weather refreshes) scheduled after responses. */
     settle: async () => {
       while (deferred.length) await deferred.shift()!();
     },

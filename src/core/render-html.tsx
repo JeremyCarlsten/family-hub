@@ -9,6 +9,13 @@ export function DashboardView({ content, columns = 1 }: { content: DashboardCont
   return (
     <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: 28, width: '100%', height: '100%', overflow: 'hidden' }}>
       <h1 style={{ fontSize: 44, margin: 0, flexShrink: 0 }}>{content.dateLabel}</h1>
+      {content.weather && (
+        <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 28, marginTop: 6, flexShrink: 0 }}>
+          <strong>{content.weather.temperatures}</strong>
+          <span style={{ marginLeft: 16 }}>{content.weather.condition}</span>
+          {content.weather.rain && <span style={{ marginLeft: 16 }}>{content.weather.rain}</span>}
+        </div>
+      )}
       {(content.updatedLabel || content.stale) && (
         <header style={{ display: 'flex', alignItems: 'center', fontSize: 22, marginTop: 6, flexShrink: 0 }}>
           {content.updatedLabel && <span>{content.updatedLabel}</span>}

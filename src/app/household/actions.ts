@@ -1,8 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { env } from '@/server/env';
 import { googleCalendarRef } from '@/server/google-calendar';
+import { findPlace } from '@/server/open-meteo';
 import { decryptSecret } from '@/server/secrets';
 import { requireGuardian } from '@/server/session';
 import { serviceClient } from '@/server/supabase';
@@ -11,19 +13,42 @@ const text = (f: FormData, key: string) => String(f.get(key) ?? '').trim();
 const int = (f: FormData, key: string) => Number.parseInt(text(f, key), 10);
 const done = () => revalidatePath('/household');
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export async function updateHousehold(f: FormData) {
   const { hub, householdId } = await requireGuardian();
+  const current = await hub.households.get(householdId);
   const [start, end] = [text(f, 'quietStart'), text(f, 'quietEnd')];
-  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
-  // Clearing either time turns quiet hours off.
-  const quietHours = hhmm.test(start) && hhmm.test(end) ? { start, end } : null;
+  // Clearing either time turns quiet hours off; clearing the evening time shows today until midnight.
+  const quietHours = HHMM.test(start) && HHMM.test(end) ? { start, end } : null;
+  const showTomorrowFrom = HHMM.test(text(f, 'showTomorrowFrom')) ? text(f, 'showTomorrowFrom') : null;
+
+  // Look the place up only when it changed; the name typed is sent to Open-Meteo.
+  const place = text(f, 'weatherLocation');
+  let weatherLocation = current?.weatherLocation ?? null;
+  let weatherProblem: 'notfound' | 'unavailable' | null = null;
+  if (!place) weatherLocation = null;
+  else if (place !== weatherLocation?.name) {
+    try {
+      const found = await findPlace(place);
+      if (found) weatherLocation = found;
+      else weatherProblem = 'notfound';
+    } catch {
+      weatherProblem = 'unavailable';
+    }
+  }
+
   await hub.households.update(householdId, {
     name: text(f, 'name'),
     timeZone: text(f, 'timeZone'),
     staleAfterMinutes: int(f, 'staleAfterMinutes'),
     quietHours,
+    showTomorrowFrom,
+    weatherLocation,
+    temperatureUnit: text(f, 'temperatureUnit') === 'celsius' ? 'celsius' : 'fahrenheit',
   });
   done();
+  if (weatherProblem) redirect(`/household?weather=${weatherProblem}`);
 }
 
 // Guardians

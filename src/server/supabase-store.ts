@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProviderEvent } from '@/core/calendar-provider';
 import type { Calendar, Dashboard, Device, Household, Member, Store } from '@/core/store';
+import { sameLocation, type DailyForecast, type TemperatureUnit, type WeatherRecord } from '@/core/weather';
 
 type Row = Record<string, unknown>;
 
@@ -12,6 +13,12 @@ const toHousehold = (r: Row): Household => ({
   timeZone: r.time_zone as string,
   staleAfterMinutes: r.stale_after_minutes as number,
   quietHours: r.quiet_start && r.quiet_end ? { start: r.quiet_start as string, end: r.quiet_end as string } : null,
+  showTomorrowFrom: (r.show_tomorrow_from as string | null) ?? null,
+  weatherLocation:
+    r.weather_name != null
+      ? { name: r.weather_name as string, latitude: r.weather_latitude as number, longitude: r.weather_longitude as number }
+      : null,
+  temperatureUnit: r.temperature_unit as TemperatureUnit,
 });
 const toMember = (r: Row): Member => ({
   id: r.id as string,
@@ -60,6 +67,13 @@ function columns(patch: Record<string, unknown>, names: Record<string, string>):
       out.member_ids = value === 'everyone' ? [] : value;
       continue;
     }
+    if (key === 'weatherLocation') {
+      const w = value as Household['weatherLocation'];
+      out.weather_name = w?.name ?? null;
+      out.weather_latitude = w?.latitude ?? null;
+      out.weather_longitude = w?.longitude ?? null;
+      continue;
+    }
     if (key === 'quietHours') {
       const q = value as Household['quietHours'];
       out.quiet_start = q?.start ?? null;
@@ -78,6 +92,8 @@ const NAMES: Record<string, string> = {
   name: 'name',
   timeZone: 'time_zone',
   staleAfterMinutes: 'stale_after_minutes',
+  showTomorrowFrom: 'show_tomorrow_from',
+  temperatureUnit: 'temperature_unit',
   displayName: 'display_name',
   color: 'color',
   providerRef: 'provider_ref',
@@ -123,6 +139,20 @@ export function createSupabaseStore(db: SupabaseClient): Store {
     await run(db.from(table).delete().eq('id', id));
   };
 
+  const readWeather = async (householdId: string): Promise<WeatherRecord | null> => {
+    const r = (await run(db.from('household_weather').select('*').eq('household_id', householdId).maybeSingle())) as Row | null;
+    if (!r) return null;
+    return {
+      householdId,
+      latitude: r.latitude as number,
+      longitude: r.longitude as number,
+      days: (r.days as DailyForecast[] | null) ?? null,
+      fetchedAt: date(r.fetched_at),
+      attemptedAt: new Date(r.attempted_at as string),
+      error: (r.last_error as string | null) ?? null,
+    };
+  };
+
   return {
     createHousehold: (h) => insert('households', h, toHousehold),
     getHousehold: (id) => get('households', id, toHousehold),
@@ -149,6 +179,23 @@ export function createSupabaseStore(db: SupabaseClient): Store {
     async listEvents(calendarId) {
       const row = (await run(db.from('calendars').select('events').eq('id', calendarId).maybeSingle())) as { events: ProviderEvent[] } | null;
       return row?.events ?? [];
+    },
+
+    getWeather: readWeather,
+    async recordWeather(householdId, place, result) {
+      const at = result.at.toISOString();
+      let values: Row;
+      if ('days' in result) {
+        values = { days: result.days, fetched_at: at, last_error: null };
+      } else {
+        // A failure keeps the last forecast, but only for the same place.
+        const previous = await readWeather(householdId);
+        const kept = previous && sameLocation(previous, place) ? previous : null;
+        values = { days: kept?.days ?? null, fetched_at: kept?.fetchedAt?.toISOString() ?? null, last_error: result.error };
+      }
+      await run(
+        db.from('household_weather').upsert({ household_id: householdId, latitude: place.latitude, longitude: place.longitude, attempted_at: at, ...values }),
+      );
     },
 
     createDashboard: (d) => insert('dashboards', d, toDashboard),

@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHub, type Hub } from '@/core/hub';
 import { env } from './env';
 import { createGoogleCalendarProvider } from './google-calendar';
+import { openMeteoProvider } from './open-meteo';
 import { createSupabaseStore } from './supabase-store';
 import { serviceClient } from './supabase';
 
@@ -17,6 +18,7 @@ export function hubFor(db: SupabaseClient): Hub {
     clock: { now: () => new Date() },
     // Built on first use, so the app runs without Google credentials until a Calendar refreshes.
     calendarProvider: { listEvents: (ref, window) => createGoogleCalendarProvider(env.google, serviceClient()).listEvents(ref, window) },
+    weatherProvider: openMeteoProvider,
     renderSecret: env.renderSecret,
     defer: (work) => after(work),
   });

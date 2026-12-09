@@ -5,7 +5,8 @@ import { createTestHub, pollDashboardHtml } from './test-support';
 // Default clock: 2026-12-08 15:00 UTC = Tuesday 9:00 AM in America/Chicago.
 async function household(startIso?: string) {
   const t = createTestHub(startIso);
-  const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago' });
+  // These tests are about today; switching to tomorrow in the evening is covered in tomorrow.test.ts.
+  const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago', showTomorrowFrom: null });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
   const robin = await t.hub.members.add(household.id, { displayName: 'Robin', color: '#993366' });
   const quinn = await t.hub.members.add(household.id, { displayName: 'Quinn', color: '#669933' });

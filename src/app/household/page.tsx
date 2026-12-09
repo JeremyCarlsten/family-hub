@@ -70,9 +70,9 @@ function overdue(dev: Device, household: Household, now: Date) {
 
 const every = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`);
 
-export default async function HouseholdPage({ searchParams }: { searchParams: Promise<{ google?: string; tab?: string }> }) {
+export default async function HouseholdPage({ searchParams }: { searchParams: Promise<{ google?: string; tab?: string; weather?: string }> }) {
   const { hub, householdId, db, user } = await requireGuardian();
-  const { google, tab: requested } = await searchParams;
+  const { google, tab: requested, weather } = await searchParams;
   const tab: Tab = TABS.some((t) => t.id === requested) ? (requested as Tab) : 'household';
   const [household, members, calendars, dashboards, devices] = await Promise.all([
     hub.households.get(householdId),
@@ -189,8 +189,35 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     </div>
                   </fieldset>
                 </div>
+                <Hint>Devices don&apos;t check for changes during quiet hours and update once when they end. Clear both times to update all night.</Hint>
+
+                <div className="grid gap-4 border-t border-stone-200 pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+                  <Field label="Show tomorrow from">
+                    <input name="showTomorrowFrom" type="time" defaultValue={household.showTomorrowFrom ?? ''} className={input} />
+                  </Field>
+                  <Field label="Weather for">
+                    <input
+                      name="weatherLocation"
+                      defaultValue={household.weatherLocation?.name ?? ''}
+                      placeholder="Town or city, e.g. Springfield, Illinois"
+                      className={input}
+                    />
+                  </Field>
+                  <Field label="Temperatures in">
+                    <select name="temperatureUnit" defaultValue={household.temperatureUnit} className={input}>
+                      <option value="fahrenheit">°F</option>
+                      <option value="celsius">°C</option>
+                    </select>
+                  </Field>
+                </div>
+                {weather === 'notfound' && <Notice tone="warn">Couldn&apos;t find that place. Try adding the state or country.</Notice>}
+                {weather === 'unavailable' && <Notice tone="bad">Couldn&apos;t reach the weather service to look that place up. Try again later.</Notice>}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
-                  <Hint>Devices don&apos;t check for changes during quiet hours and update once when they end. Clear both times to update all night.</Hint>
+                  <Hint>
+                    In the evening, Dashboards switch to tomorrow at this time; clear it to show today until midnight. The weather place is
+                    looked up and forecast by Open-Meteo, which receives only the place name and its coordinates. Leave it empty for no
+                    weather.
+                  </Hint>
                   <button className={primary}>Save settings</button>
                 </div>
               </form>

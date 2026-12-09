@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ProviderEvent } from './calendar-provider';
 import type { Calendar, Dashboard, Device, Household, Member, Render, Store } from './store';
+import { sameLocation, type WeatherRecord } from './weather';
 
 function table<T extends { id: string }>() {
   const rows = new Map<string, T>();
@@ -34,6 +35,7 @@ export function createMemoryStore(): Store {
   const devices = table<Device>();
   const events = new Map<string, ProviderEvent[]>();
   const renders = new Map<string, Render>();
+  const weather = new Map<string, WeatherRecord>();
   const inHousehold = (householdId: string) => (row: { householdId: string }) => row.householdId === householdId;
 
   return {
@@ -65,6 +67,22 @@ export function createMemoryStore(): Store {
     },
     async listEvents(calendarId) {
       return structuredClone(events.get(calendarId) ?? []);
+    },
+
+    async getWeather(householdId) {
+      return structuredClone(weather.get(householdId) ?? null);
+    },
+    async recordWeather(householdId, place, result) {
+      const previous = weather.get(householdId);
+      const kept = previous && sameLocation(previous, place) ? previous : null;
+      weather.set(householdId, {
+        householdId,
+        ...place,
+        days: 'days' in result ? structuredClone(result.days) : (kept?.days ?? null),
+        fetchedAt: 'days' in result ? result.at : (kept?.fetchedAt ?? null),
+        attemptedAt: result.at,
+        error: 'error' in result ? result.error : null,
+      });
     },
 
     createDashboard: dashboards.insert,

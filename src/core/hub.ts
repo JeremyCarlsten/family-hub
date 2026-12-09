@@ -5,12 +5,14 @@ import { nextPollSeconds } from './polling';
 import { renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
-import type { CalendarMembers, Device, QuietHours, Store } from './store';
+import type { CalendarMembers, Device, Household, QuietHours, Store } from './store';
+import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider } from './weather';
 
 export interface HubDeps {
   store: Store;
   clock: { now(): Date };
   calendarProvider: CalendarProvider;
+  weatherProvider: WeatherProvider;
   /** Server secret used to make render URLs unguessable. */
   renderSecret: string;
   /** Schedule work to run after the response is sent (Next.js `after` in production). */
@@ -36,7 +38,7 @@ const hashCredential =(credential: string) => createHash('sha256').update(creden
 /** A Calendar is refreshed when a Device polls and its last sync is older than this. */
 export const REFRESH_AFTER_MINUTES = 15;
 
-export function createHub({ store, clock, calendarProvider, renderSecret, defer }: HubDeps) {
+export function createHub({ store, clock, calendarProvider, weatherProvider, renderSecret, defer }: HubDeps) {
   async function syncCalendar(calendarId: string, providerRef: string): Promise<{ ok: true } | { ok: false; error: string }> {
     const now = clock.now();
     const window = { from: new Date(now.getTime() - 86_400_000), to: new Date(now.getTime() + 8 * 86_400_000) };
@@ -49,6 +51,26 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
       await store.recordSync(calendarId, { at: now, error });
       return { ok: false, error };
     }
+  }
+
+  async function refreshWeather(householdId: string, place: WeatherLocation, timeZone: string) {
+    const at = clock.now();
+    try {
+      await store.recordWeather(householdId, place, { at, days: await weatherProvider.dailyForecast(place, timeZone) });
+    } catch (err) {
+      await store.recordWeather(householdId, place, { at, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /** The Household's forecast for its current location, if it has one; schedules a refresh when it is due. */
+  async function weatherFor(household: Household): Promise<{ days: DailyForecast[] | null; refreshing: boolean }> {
+    const place = household.weatherLocation;
+    if (!place) return { days: null, refreshing: false };
+    const record = await store.getWeather(household.id);
+    const current = record && sameLocation(record, place) ? record : null;
+    const due = !current || current.attemptedAt.getTime() < clock.now().getTime() - WEATHER_REFRESH_MINUTES * 60_000;
+    if (due) defer(() => refreshWeather(household.id, place, household.timeZone));
+    return { days: current?.days ?? null, refreshing: due };
   }
 
   async function contentFor(device: Pick<Device, 'householdId' | 'dashboardId'>) {
@@ -67,8 +89,9 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
     const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
-    const content = buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
-    return { content, household, refreshing: due.length > 0 };
+    const weather = await weatherFor(household);
+    const content = buildDashboard({ household, dashboard, members, calendars: withEvents, weather: weather.days, now: clock.now() });
+    return { content, household, refreshing: due.length > 0 || weather.refreshing };
   }
 
   /**
@@ -156,10 +179,17 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
 
   return {
     households: {
-      create: (h: { name: string; timeZone: string; staleAfterMinutes?: number; quietHours?: QuietHours | null }) =>
-        store.createHousehold({ staleAfterMinutes: 120, quietHours: { start: '22:00', end: '06:00' }, ...h }),
+      create: (h: { name: string; timeZone: string; staleAfterMinutes?: number; quietHours?: QuietHours | null; showTomorrowFrom?: string | null; weatherLocation?: WeatherLocation | null; temperatureUnit?: TemperatureUnit }) =>
+        store.createHousehold({
+          staleAfterMinutes: 120,
+          quietHours: { start: '22:00', end: '06:00' },
+          showTomorrowFrom: '19:00',
+          weatherLocation: null,
+          temperatureUnit: 'fahrenheit',
+          ...h,
+        }),
       get: (householdId: string) => store.getHousehold(householdId),
-      update: (householdId: string, patch: { name?: string; timeZone?: string; staleAfterMinutes?: number; quietHours?: QuietHours | null }) =>
+      update: (householdId: string, patch: { name?: string; timeZone?: string; staleAfterMinutes?: number; quietHours?: QuietHours | null; showTomorrowFrom?: string | null; weatherLocation?: WeatherLocation | null; temperatureUnit?: TemperatureUnit }) =>
         store.updateHousehold(householdId, patch),
     },
     members: {

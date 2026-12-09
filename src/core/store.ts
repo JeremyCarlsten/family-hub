@@ -1,4 +1,5 @@
 import type { ProviderEvent } from './calendar-provider';
+import type { DailyForecast, TemperatureUnit, WeatherLocation, WeatherRecord } from './weather';
 
 export interface Household {
   id: string;
@@ -8,6 +9,11 @@ export interface Household {
   staleAfterMinutes: number;
   /** Local times ("HH:mm") between which Devices sleep instead of polling; null polls all night. */
   quietHours: QuietHours | null;
+  /** Local time ("HH:mm") from which Dashboards show tomorrow instead of today; null shows today until midnight. */
+  showTomorrowFrom: string | null;
+  /** Where Dashboards get their forecast; null shows no weather. */
+  weatherLocation: WeatherLocation | null;
+  temperatureUnit: TemperatureUnit;
 }
 
 export interface QuietHours {
@@ -91,6 +97,14 @@ export interface Store {
   /** Record a refresh: a success replaces the Calendar's Events; a failure keeps them. */
   recordSync(calendarId: string, result: { at: Date; events: ProviderEvent[] } | { at: Date; error: string }): Promise<void>;
   listEvents(calendarId: string): Promise<ProviderEvent[]>;
+
+  getWeather(householdId: string): Promise<WeatherRecord | null>;
+  /** Record a forecast refresh for a place: a success replaces the forecast; a failure keeps it if the place is unchanged. */
+  recordWeather(
+    householdId: string,
+    place: { latitude: number; longitude: number },
+    result: { at: Date; days: DailyForecast[] } | { at: Date; error: string },
+  ): Promise<void>;
 
   createDashboard(d: New<Dashboard>): Promise<Dashboard>;
   getDashboard(id: string): Promise<Dashboard | null>;

@@ -1,52 +1,8 @@
 import 'server-only';
-import type { DailyForecast, WeatherIcon, WeatherLocation, WeatherProvider } from '@/core/weather';
+import type { DailyForecast, WeatherLocation, WeatherProvider } from '@/core/weather';
+import { CONDITIONS, daytimeCode, iconFor } from './weather-codes';
 
 // Open-Meteo: free, no API key. Only the Household's chosen place (and its coordinates) is sent.
-
-/** WMO weather interpretation codes, as Open-Meteo reports them, in a few words. */
-const CONDITIONS: Record<number, string> = {
-  0: 'Clear',
-  1: 'Mostly clear',
-  2: 'Partly cloudy',
-  3: 'Cloudy',
-  45: 'Fog',
-  48: 'Freezing fog',
-  51: 'Light drizzle',
-  53: 'Drizzle',
-  55: 'Heavy drizzle',
-  56: 'Freezing drizzle',
-  57: 'Freezing drizzle',
-  61: 'Light rain',
-  63: 'Rain',
-  65: 'Heavy rain',
-  66: 'Freezing rain',
-  67: 'Freezing rain',
-  71: 'Light snow',
-  73: 'Snow',
-  75: 'Heavy snow',
-  77: 'Snow grains',
-  80: 'Showers',
-  81: 'Showers',
-  82: 'Heavy showers',
-  85: 'Snow showers',
-  86: 'Heavy snow showers',
-  95: 'Thunderstorms',
-  96: 'Thunderstorms, hail',
-  99: 'Thunderstorms, hail',
-};
-
-function iconFor(code: number | null): WeatherIcon | null {
-  if (code == null) return null;
-  if (code <= 1) return 'clear';
-  if (code === 2) return 'partly-cloudy';
-  if (code === 3) return 'cloudy';
-  if (code === 45 || code === 48) return 'fog';
-  if (code >= 51 && code <= 57) return 'drizzle';
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
-  if (code >= 95) return 'thunder';
-  return null;
-}
 
 async function getJson<T>(url: URL): Promise<T> {
   const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
@@ -61,10 +17,11 @@ export const openMeteoProvider: WeatherProvider = {
       latitude: String(latitude),
       longitude: String(longitude),
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
+      hourly: 'weather_code',
       timezone: timeZone,
       forecast_days: '3',
     }).toString();
-    const { daily } = await getJson<{
+    const { daily, hourly } = await getJson<{
       daily: {
         time: string[];
         weather_code: (number | null)[];
@@ -73,12 +30,20 @@ export const openMeteoProvider: WeatherProvider = {
         precipitation_probability_max?: (number | null)[];
         wind_speed_10m_max?: (number | null)[];
       };
+      hourly?: { time: string[]; weather_code: (number | null)[] };
     }>(url);
+    // Hourly codes by local date ("2026-12-09T13:00" → "2026-12-09"), midnight first.
+    const hoursOf = new Map<string, (number | null)[]>();
+    hourly?.time.forEach((t, i) => {
+      const date = t.slice(0, 10);
+      hoursOf.set(date, [...(hoursOf.get(date) ?? []), hourly.weather_code[i]]);
+    });
     const days: DailyForecast[] = [];
     daily.time.forEach((date, i) => {
       const [high, low] = [daily.temperature_2m_max[i], daily.temperature_2m_min[i]];
       if (high == null || low == null) return;
-      const code = daily.weather_code[i];
+      // The daily code is the worst hour of the whole day, so two foggy hours at 1 AM would label it "Fog".
+      const code = daytimeCode(hoursOf.get(date) ?? []) ?? daily.weather_code[i];
       days.push({
         date,
         highC: high,

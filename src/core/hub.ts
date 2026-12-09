@@ -1,0 +1,253 @@
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { buildDashboard, contributingCalendars } from './dashboard';
+import { renderDashboardHtml } from './render-html';
+import { renderDashboardPng, type ImageSpec } from './render-png';
+import type { DashboardContent } from './dashboard';
+import type { CalendarProvider } from './calendar-provider';
+import type { CalendarMembers, Device, Store } from './store';
+
+export interface HubDeps {
+  store: Store;
+  clock: { now(): Date };
+  calendarProvider: CalendarProvider;
+  /** Server secret used to make render URLs unguessable. */
+  renderSecret: string;
+  /** Schedule work to run after the response is sent (Next.js `after` in production). */
+  defer: (work: () => Promise<unknown>) => void;
+}
+
+export type Hub = ReturnType<typeof createHub>;
+
+/** What a published rendering is built from; its hash is the rendering's address. */
+interface RenderSnapshot {
+  content: DashboardContent;
+  image: ImageSpec;
+}
+
+export class NotFoundError extends Error {
+  constructor(what: string) {
+    super(`${what} not found`);
+  }
+}
+
+const hashCredential =(credential: string) => createHash('sha256').update(credential).digest('hex');
+
+/** A Calendar is refreshed when a Device polls and its last sync is older than this. */
+export const REFRESH_AFTER_MINUTES = 15;
+
+export function createHub({ store, clock, calendarProvider, renderSecret, defer }: HubDeps) {
+  async function syncCalendar(calendarId: string, providerRef: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    const now = clock.now();
+    const window = { from: new Date(now.getTime() - 86_400_000), to: new Date(now.getTime() + 8 * 86_400_000) };
+    try {
+      const events = await calendarProvider.listEvents(providerRef, window);
+      await store.recordSync(calendarId, { at: now, events });
+      return { ok: true };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      await store.recordSync(calendarId, { at: now, error });
+      return { ok: false, error };
+    }
+  }
+
+  async function contentFor(device: Pick<Device, 'householdId' | 'dashboardId'>) {
+    const dashboard = await store.getDashboard(device.dashboardId);
+    const household = await store.getHousehold(device.householdId);
+    if (!dashboard || !household || dashboard.householdId !== household.id) return null;
+    const members = await store.listMembers(household.id);
+    const calendars = contributingCalendars(dashboard, await store.listCalendars(household.id));
+
+    const refreshBefore = clock.now().getTime() - REFRESH_AFTER_MINUTES * 60_000;
+    // A failing Calendar is retried on the same schedule, so it doesn't call the provider on every poll.
+    const due = calendars.filter((c) => {
+      const last = c.lastAttemptAt ?? c.lastSyncedAt;
+      return !last || last.getTime() < refreshBefore;
+    });
+    if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
+
+    const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
+    return buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
+  }
+
+  async function handleDisplay(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const credential = request.headers.get('access-token') ?? url.searchParams.get('token');
+    const device = credential ? await store.findDeviceByCredentialHash(hashCredential(credential)) : null;
+    if (!device || device.revoked) return Response.json({ error: 'unauthorized' }, { status: 401 });
+
+    await store.updateDevice(device.id, { lastCheckInAt: clock.now() });
+    const content = await contentFor(device);
+    if (!content) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    const snapshot: RenderSnapshot = {
+      content,
+      image: { width: device.width, height: device.height, orientation: device.orientation, grayLevels: device.grayLevels },
+    };
+    const hash = createHmac('sha256', renderSecret).update(JSON.stringify(snapshot)).digest('hex');
+    if (!(await store.getRender(hash))) await store.putRender({ hash, content: snapshot });
+    return Response.json({
+      status: 0,
+      filename: hash,
+      image_url: `${url.origin}/api/renders/${hash}.png`,
+      html_url: `${url.origin}/api/renders/${hash}.html`,
+      refresh_rate: device.pollIntervalSeconds,
+    });
+  }
+
+  async function handleRender(request: Request): Promise<Response> {
+    const match = new URL(request.url).pathname.match(/^\/api\/renders\/([0-9a-f]{64})\.(html|png)$/);
+    const render = match ? await store.getRender(match[1]) : null;
+    if (!match || !render) return new Response('Not found', { status: 404 });
+    const snapshot = render.content as RenderSnapshot;
+    // The URL is derived from the content, so a rendering never changes once published.
+    const cacheControl = 'public, max-age=31536000, immutable';
+    if (match[2] === 'png') {
+      const png = await renderDashboardPng(snapshot.content, snapshot.image);
+      return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': cacheControl } });
+    }
+    return new Response(renderDashboardHtml(snapshot.content), {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl },
+    });
+  }
+
+  /** Load something a Guardian asked to change, refusing anything outside their Household. */
+  async function owned<T extends { householdId: string }>(householdId: string, row: Promise<T | null>, what: string): Promise<T> {
+    const found = await row;
+    if (!found || found.householdId !== householdId) throw new NotFoundError(what);
+    return found;
+  }
+
+  function newCredential() {
+    const credential = randomBytes(32).toString('base64url');
+    return { credential, credentialHash: hashCredential(credential) };
+  }
+
+  return {
+    households: {
+      create: (h: { name: string; timeZone: string; staleAfterMinutes?: number }) =>
+        store.createHousehold({ staleAfterMinutes: 120, ...h }),
+      get: (householdId: string) => store.getHousehold(householdId),
+      update: (householdId: string, patch: { name?: string; timeZone?: string; staleAfterMinutes?: number }) =>
+        store.updateHousehold(householdId, patch),
+    },
+    members: {
+      add: (householdId: string, m: { displayName: string; color: string }) => store.addMember({ householdId, ...m }),
+      list: (householdId: string) => store.listMembers(householdId),
+      async update(householdId: string, memberId: string, patch: { displayName?: string; color?: string }) {
+        await owned(householdId, store.getMember(memberId), 'Member');
+        await store.updateMember(memberId, patch);
+      },
+      async remove(householdId: string, memberId: string) {
+        const member = await owned(householdId, store.getMember(memberId), 'Member');
+        if (member.isGuardian) throw new Error("Remove the Guardian's sign-in before removing them");
+        await store.removeMember(memberId);
+      },
+    },
+    calendars: {
+      list: (householdId: string) => store.listCalendars(householdId),
+      async update(householdId: string, calendarId: string, patch: { memberIds?: CalendarMembers; name?: string }) {
+        await owned(householdId, store.getCalendar(calendarId), 'Calendar');
+        await store.updateCalendar(calendarId, {
+          ...(patch.name !== undefined && { name: patch.name }),
+          ...(patch.memberIds !== undefined && { members: patch.memberIds }),
+        });
+      },
+      /** Refresh a Calendar from its provider now, ignoring the refresh schedule. */
+      async sync(householdId: string, calendarId: string) {
+        const calendar = await owned(householdId, store.getCalendar(calendarId), 'Calendar');
+        return syncCalendar(calendar.id, calendar.providerRef);
+      },
+      async remove(householdId: string, calendarId: string) {
+        await owned(householdId, store.getCalendar(calendarId), 'Calendar');
+        await store.removeCalendar(calendarId);
+      },
+      /** Connect a Calendar and import its Events immediately. */
+      async connect(householdId: string, c: { providerRef: string; name: string; memberIds: CalendarMembers }) {
+        if (c.memberIds !== 'everyone') {
+          for (const id of c.memberIds) await owned(householdId, store.getMember(id), 'Member');
+        }
+        const calendar = await store.addCalendar({
+          householdId,
+          name: c.name,
+          providerRef: c.providerRef,
+          members: c.memberIds,
+          lastSyncedAt: null,
+          lastAttemptAt: null,
+          lastError: null,
+        });
+        await syncCalendar(calendar.id, calendar.providerRef);
+        return calendar;
+      },
+    },
+    dashboards: {
+      create: (householdId: string, d: { name: string; memberIds: string[] }) => store.createDashboard({ householdId, ...d }),
+      list: (householdId: string) => store.listDashboards(householdId),
+      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[] }) {
+        await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
+        await store.updateDashboard(dashboardId, patch);
+      },
+      /** The Dashboard as a Device would show it now, as plain HTML. */
+      async previewHtml(householdId: string, dashboardId: string) {
+        await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
+        const content = await contentFor({ householdId, dashboardId });
+        if (!content) throw new NotFoundError('Dashboard');
+        return renderDashboardHtml(content);
+      },
+      async remove(householdId: string, dashboardId: string) {
+        await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
+        const users = (await store.listDevices(householdId)).filter((d) => d.dashboardId === dashboardId);
+        if (users.some((d) => !d.revoked)) throw new Error('Dashboard is in use by a Device');
+        // Revoked Devices can never show it again, so they go with it.
+        for (const d of users) await store.removeDevice(d.id);
+        await store.removeDashboard(dashboardId);
+      },
+    },
+    devices: {
+      /** Enroll a Device. Its credential is returned once and only its hash is kept. */
+      async create(
+        householdId: string,
+        d: { dashboardId: string; width: number; height: number; orientation: 'portrait' | 'landscape'; pollIntervalSeconds?: number; grayLevels?: number },
+      ) {
+        await owned(householdId, store.getDashboard(d.dashboardId), 'Dashboard');
+        const { credential, credentialHash } = newCredential();
+        const device = await store.createDevice({
+          householdId,
+          dashboardId: d.dashboardId,
+          width: d.width,
+          height: d.height,
+          orientation: d.orientation,
+          grayLevels: d.grayLevels ?? 16,
+          pollIntervalSeconds: d.pollIntervalSeconds ?? 300,
+          credentialHash,
+          revoked: false,
+          lastCheckInAt: null,
+        });
+        return { device, credential };
+      },
+      list: (householdId: string) => store.listDevices(householdId),
+      async update(householdId: string, deviceId: string, patch: { dashboardId?: string; pollIntervalSeconds?: number }) {
+        await owned(householdId, store.getDevice(deviceId), 'Device');
+        if (patch.dashboardId) await owned(householdId, store.getDashboard(patch.dashboardId), 'Dashboard');
+        await store.updateDevice(deviceId, patch);
+      },
+      /** Issue a new credential; the old one stops working immediately. */
+      async replaceCredential(householdId: string, deviceId: string) {
+        await owned(householdId, store.getDevice(deviceId), 'Device');
+        const { credential, credentialHash } = newCredential();
+        await store.updateDevice(deviceId, { credentialHash, revoked: false });
+        return { credential };
+      },
+      /** Revoke a Device so its credential stops working immediately. */
+      async revoke(householdId: string, deviceId: string) {
+        await owned(householdId, store.getDevice(deviceId), 'Device');
+        await store.updateDevice(deviceId, { revoked: true });
+      },
+    },
+    /** The Device-facing HTTP surface: the display endpoint and the renderings it points to. */
+    async handle(request: Request): Promise<Response> {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/api/display') return handleDisplay(request);
+      if (pathname.startsWith('/api/renders/')) return handleRender(request);
+      return new Response('Not found', { status: 404 });
+    },
+  };
+}

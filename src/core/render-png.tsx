@@ -18,7 +18,7 @@ export interface ImageSpec {
 export async function renderDashboardPng(content: DashboardContent, spec: ImageSpec): Promise<Buffer> {
   const landscape = spec.orientation === 'landscape';
   const [layoutW, layoutH] = landscape ? [spec.height, spec.width] : [spec.width, spec.height];
-  const response = new ImageResponse(<DashboardView content={content} />, { width: layoutW, height: layoutH });
+  const response = new ImageResponse(<DashboardView content={content} columns={layoutW > layoutH ? 2 : 1} />, { width: layoutW, height: layoutH });
   const color = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
 
   const gray = ditherToGray(color, spec.grayLevels);

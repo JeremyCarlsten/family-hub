@@ -69,17 +69,32 @@ function toOccurrence(e: ProviderEvent, zone: string): Occurrence {
 
 const shorten = (title: string) => (title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…` : title);
 
-function toGroup(label: string, color: string | null, occurrences: Occurrence[], now: DateTime): DashboardGroup {
+/** How an Event reads on today's Dashboard, given where it falls relative to today. */
+function describe(o: Occurrence, dayStart: DateTime, dayEnd: DateTime, now: DateTime): DashboardEvent & { sortKey: number; allDayToday: boolean } {
+  const startedBefore = o.start < dayStart;
+  const endsAfter = o.end > dayEnd;
+  const allDayToday = o.allDay || (startedBefore && endsAfter);
+  const timeLabel = allDayToday
+    ? null
+    : startedBefore
+      ? `Until ${o.end.toFormat('h:mm a')}`
+      : `${o.start.toFormat('h:mm a')} – ${o.end.toFormat('h:mm a')}`;
+  return {
+    title: shorten(o.title),
+    timeLabel,
+    past: !allDayToday && o.end <= now,
+    sortKey: Math.max(o.start.toMillis(), dayStart.toMillis()),
+    allDayToday,
+  };
+}
+
+function toGroup(label: string, color: string | null, occurrences: Occurrence[], day: { start: DateTime; end: DateTime; now: DateTime }): DashboardGroup {
   const unique = new Map<string, Occurrence>();
   for (const o of occurrences) unique.set(`${o.allDay}|${o.start.toMillis()}|${o.end.toMillis()}|${o.title}`, o);
-  const sorted = [...unique.values()].sort(
-    (a, b) => Number(b.allDay) - Number(a.allDay) || a.start.toMillis() - b.start.toMillis() || a.title.localeCompare(b.title),
-  );
-  const events = sorted.map((o) => ({
-    title: shorten(o.title),
-    timeLabel: o.allDay ? null : `${o.start.toFormat('h:mm a')} – ${o.end.toFormat('h:mm a')}`,
-    past: !o.allDay && o.end <= now,
-  }));
+  const events = [...unique.values()]
+    .map((o) => describe(o, day.start, day.end, day.now))
+    .sort((a, b) => Number(b.allDayToday) - Number(a.allDayToday) || a.sortKey - b.sortKey || a.title.localeCompare(b.title))
+    .map(({ title, timeLabel, past }) => ({ title, timeLabel, past }));
   return {
     label,
     color,
@@ -93,6 +108,7 @@ export function buildDashboard({ household, dashboard, members, calendars, now }
   const nowLocal = DateTime.fromJSDate(now, { zone });
   const dayStart = nowLocal.startOf('day');
   const dayEnd = dayStart.plus({ days: 1 });
+  const day = { start: dayStart, end: dayEnd, now: nowLocal };
 
   const todays = calendars.map(({ calendar, events }) => ({
     calendar,
@@ -111,12 +127,12 @@ export function buildDashboard({ household, dashboard, members, calendars, now }
       member.displayName,
       member.color,
       todays.filter(({ calendar }) => calendar.members !== 'everyone' && calendar.members.includes(member.id)).flatMap((c) => c.occurrences),
-      nowLocal,
+      day,
     ),
   );
 
   const everyone = todays.filter(({ calendar }) => calendar.members === 'everyone').flatMap((c) => c.occurrences);
-  if (everyone.length) groups.push(toGroup('Everyone', null, everyone, nowLocal));
+  if (everyone.length) groups.push(toGroup('Everyone', null, everyone, day));
 
   const syncTimes = contributingCalendars(dashboard, calendars.map((c) => c.calendar)).map((c) => c.lastSyncedAt);
   let updatedLabel: string | null = null;

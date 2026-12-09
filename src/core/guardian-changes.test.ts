@@ -85,6 +85,14 @@ describe('Guardian changes reach the Device', () => {
     expect(await t.hub.dashboards.previewHtml(t.household.id, t.hallway.id)).toBe(html);
   });
 
+  it('deletes a Dashboard used only by revoked Devices, removing those Devices', async () => {
+    const t = await setup();
+    await t.hub.devices.revoke(t.household.id, t.device.id);
+    await t.hub.dashboards.remove(t.household.id, t.hallway.id);
+    expect((await t.hub.dashboards.list(t.household.id)).map((d) => d.name)).toEqual(['Bedroom']);
+    expect(await t.hub.devices.list(t.household.id)).toEqual([]);
+  });
+
   it('does not delete a Dashboard that a Device still shows', async () => {
     const t = await setup();
     await expect(t.hub.dashboards.remove(t.household.id, t.hallway.id)).rejects.toThrow(/in use/);

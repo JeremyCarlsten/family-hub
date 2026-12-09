@@ -17,6 +17,7 @@ const toMember = (r: Row): Member => ({
   householdId: r.household_id as string,
   displayName: r.display_name as string,
   color: r.color as string,
+  isGuardian: r.user_id != null,
 });
 const toCalendar = (r: Row): Calendar => ({
   id: r.id as string,
@@ -25,6 +26,7 @@ const toCalendar = (r: Row): Calendar => ({
   providerRef: r.provider_ref as string,
   members: r.for_everyone ? 'everyone' : (r.member_ids as string[]),
   lastSyncedAt: date(r.last_synced_at),
+  lastAttemptAt: date(r.last_attempted_at),
   lastError: (r.last_error as string | null) ?? null,
 });
 const toDashboard = (r: Row): Dashboard => ({
@@ -73,6 +75,7 @@ const NAMES: Record<string, string> = {
   color: 'color',
   providerRef: 'provider_ref',
   lastSyncedAt: 'last_synced_at',
+  lastAttemptAt: 'last_attempted_at',
   lastError: 'last_error',
   memberIds: 'member_ids',
   dashboardId: 'dashboard_id',
@@ -132,8 +135,8 @@ export function createSupabaseStore(db: SupabaseClient): Store {
     async recordSync(calendarId, result) {
       const values =
         'events' in result
-          ? { events: result.events, last_synced_at: result.at.toISOString(), last_error: null }
-          : { last_error: result.error };
+          ? { events: result.events, last_synced_at: result.at.toISOString(), last_attempted_at: result.at.toISOString(), last_error: null }
+          : { last_attempted_at: result.at.toISOString(), last_error: result.error };
       await run(db.from('calendars').update(values).eq('id', calendarId));
     },
     async listEvents(calendarId) {
@@ -155,6 +158,7 @@ export function createSupabaseStore(db: SupabaseClient): Store {
       return row ? toDevice(row) : null;
     },
     updateDevice: (id, patch) => update('devices', id, patch),
+    removeDevice: (id) => remove('devices', id),
 
     async putRender(r) {
       await run(db.from('renders').upsert({ hash: r.hash, content: r.content }, { onConflict: 'hash', ignoreDuplicates: true }));

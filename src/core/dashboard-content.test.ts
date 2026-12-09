@@ -113,8 +113,23 @@ describe('Dashboard content', () => {
     ]);
     const sam = section(await t.view(), 'Sam');
     expect(sam).toContain('All day Camping trip');
-    expect(sam.some((l) => l.endsWith('Sleepover'))).toBe(true);
+    expect(sam).toContain('Until 10:00 AM Sleepover');
     expect(sam.join('\n')).not.toContain('Ended yesterday');
+  });
+
+  it('shows a timed Event covering the whole of today as all day', async () => {
+    const t = await household();
+    await t.connect('gcal:sam', [t.sam.id], [timed('a', 'Visiting grandma', '2026-12-07T18:00:00-06:00', '2026-12-09T12:00:00-06:00')]);
+    expect(section(await t.view(), 'Sam')).toEqual(['All day Visiting grandma']);
+  });
+
+  it('lists an Event that started yesterday before Events that start today', async () => {
+    const t = await household();
+    await t.connect('gcal:sam', [t.sam.id], [
+      timed('a', 'Breakfast', '2026-12-08T07:00:00-06:00', '2026-12-08T08:00:00-06:00'),
+      timed('b', 'Sleepover', '2026-12-07T19:00:00-06:00', '2026-12-08T10:00:00-06:00'),
+    ]);
+    expect(section(await t.view(), 'Sam')).toEqual(['Until 10:00 AM Sleepover', '7:00 AM – 8:00 AM Breakfast']);
   });
 
   it('keeps Events that already ended today on the Dashboard', async () => {

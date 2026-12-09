@@ -58,9 +58,9 @@ export function createMemoryStore(): Store {
     async recordSync(calendarId, result) {
       if ('events' in result) {
         events.set(calendarId, structuredClone(result.events));
-        await calendars.update(calendarId, { lastSyncedAt: result.at, lastError: null });
+        await calendars.update(calendarId, { lastSyncedAt: result.at, lastAttemptAt: result.at, lastError: null });
       } else {
-        await calendars.update(calendarId, { lastError: result.error });
+        await calendars.update(calendarId, { lastAttemptAt: result.at, lastError: result.error });
       }
     },
     async listEvents(calendarId) {
@@ -80,6 +80,7 @@ export function createMemoryStore(): Store {
       return (await devices.where((d) => d.credentialHash === hash))[0] ?? null;
     },
     updateDevice: devices.update,
+    removeDevice: devices.remove,
 
     async putRender(r) {
       renders.set(r.hash, structuredClone(r));

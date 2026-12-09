@@ -66,4 +66,25 @@ describe('Freshness', () => {
     expect(text).toContain('Piano lesson');
     expect(text).toContain('May be out of date');
   });
+
+  it('retries a failing Calendar at most every 15 minutes, not on every poll', async () => {
+    const t = await setup();
+    t.calendars.fail('gcal:sam');
+    t.clock.advanceMinutes(16);
+    await poll(t.hub, t.credential);
+    await t.settle();
+    const afterFirstRetry = t.calendars.fetchCount;
+
+    for (let i = 0; i < 3; i++) {
+      t.clock.advanceMinutes(4);
+      await poll(t.hub, t.credential);
+      await t.settle();
+    }
+    expect(t.calendars.fetchCount).toBe(afterFirstRetry);
+
+    t.clock.advanceMinutes(4);
+    await poll(t.hub, t.credential);
+    await t.settle();
+    expect(t.calendars.fetchCount).toBe(afterFirstRetry + 1);
+  });
 });

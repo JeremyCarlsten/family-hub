@@ -13,6 +13,8 @@ export interface Member {
   householdId: string;
   displayName: string;
   color: string;
+  /** The Member signs in as a Guardian. Guardians are created and removed only through sign-in flows. */
+  isGuardian?: boolean;
 }
 
 export type CalendarMembers = string[] | 'everyone';
@@ -24,6 +26,8 @@ export interface Calendar {
   providerRef: string;
   members: CalendarMembers;
   lastSyncedAt: Date | null;
+  /** The last refresh attempt, successful or not. */
+  lastAttemptAt: Date | null;
   lastError: string | null;
 }
 
@@ -92,6 +96,7 @@ export interface Store {
   listDevices(householdId: string): Promise<Device[]>;
   findDeviceByCredentialHash(hash: string): Promise<Device | null>;
   updateDevice(id: string, patch: Patch<Device>): Promise<void>;
+  removeDevice(id: string): Promise<void>;
 
   putRender(r: Render): Promise<void>;
   getRender(hash: string): Promise<Render | null>;

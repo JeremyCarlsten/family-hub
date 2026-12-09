@@ -84,6 +84,15 @@ describe.skipIf(!url)('Household isolation (local Supabase)', () => {
     expect(await a.hub.members.list(b.householdId)).toEqual([]);
   });
 
+  it('keeps at least one Guardian: their Member row cannot be deleted directly', async () => {
+    const a = await guardian('Harper');
+    const [self] = await a.hub.members.list(a.householdId);
+    await expect(a.hub.members.remove(a.householdId, self.id)).rejects.toThrow();
+    const { error } = await a.db.from('members').delete().eq('id', self.id);
+    expect(error).not.toBeNull();
+    expect(await a.hub.members.list(a.householdId)).toHaveLength(1);
+  });
+
   it("gives a Device only its own Household's Dashboard", async () => {
     const a = await guardian('Finley');
     const b = await guardian('Gray');

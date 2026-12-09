@@ -55,7 +55,11 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     const calendars = contributingCalendars(dashboard, await store.listCalendars(household.id));
 
     const refreshBefore = clock.now().getTime() - REFRESH_AFTER_MINUTES * 60_000;
-    const due = calendars.filter((c) => !c.lastSyncedAt || c.lastSyncedAt.getTime() < refreshBefore);
+    // A failing Calendar is retried on the same schedule, so it doesn't call the provider on every poll.
+    const due = calendars.filter((c) => {
+      const last = c.lastAttemptAt ?? c.lastSyncedAt;
+      return !last || last.getTime() < refreshBefore;
+    });
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
     const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
@@ -130,7 +134,8 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
         await store.updateMember(memberId, patch);
       },
       async remove(householdId: string, memberId: string) {
-        await owned(householdId, store.getMember(memberId), 'Member');
+        const member = await owned(householdId, store.getMember(memberId), 'Member');
+        if (member.isGuardian) throw new Error("Remove the Guardian's sign-in before removing them");
         await store.removeMember(memberId);
       },
     },
@@ -158,6 +163,7 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
           providerRef: c.providerRef,
           members: c.memberIds,
           lastSyncedAt: null,
+          lastAttemptAt: null,
           lastError: null,
         });
         await syncCalendar(calendar.id, calendar.providerRef);
@@ -180,8 +186,10 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
       },
       async remove(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
-        const users = (await store.listDevices(householdId)).filter((d) => d.dashboardId === dashboardId && !d.revoked);
-        if (users.length) throw new Error('Dashboard is in use by a Device');
+        const users = (await store.listDevices(householdId)).filter((d) => d.dashboardId === dashboardId);
+        if (users.some((d) => !d.revoked)) throw new Error('Dashboard is in use by a Device');
+        // Revoked Devices can never show it again, so they go with it.
+        for (const d of users) await store.removeDevice(d.id);
         await store.removeDashboard(dashboardId);
       },
     },

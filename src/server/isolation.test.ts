@@ -45,8 +45,14 @@ async function guardian(name: string) {
 
 describe.skipIf(!url)('Household isolation (local Supabase)', () => {
   it('refuses sign-up for an email that is not invited', async () => {
-    const { error } = await service().auth.admin.createUser({ email: `stranger-${randomUUID()}@example.test`, password: randomUUID(), email_confirm: true });
-    expect(error).not.toBeNull();
+    const email = `stranger-${randomUUID()}@example.test`;
+    const { error } = await service().auth.admin.createUser({ email, password: randomUUID(), email_confirm: true });
+    expect(error?.message).toMatch(/database error/i);
+
+    // The same address succeeds once the Operator allows it, so the trigger is what refused it.
+    await service().from('allowed_emails').insert({ email });
+    const allowed = await service().auth.admin.createUser({ email, password: randomUUID(), email_confirm: true });
+    expect(allowed.error).toBeNull();
   });
 
   it("keeps each Guardian inside their own Household", async () => {

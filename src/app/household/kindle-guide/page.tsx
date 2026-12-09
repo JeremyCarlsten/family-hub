@@ -151,7 +151,10 @@ export default async function KindleGuidePage() {
             </ul>
           </li>
           <li>
-            <Path>Settings → Frontlight</Path>: zero.
+            <Path>Settings → Frontlight</Path>: zero. Or, to read it in the dark, set the brightness you like and turn on{' '}
+            <Path>Settings → Screen → Automatic dimmer</Path>: the light dims after the idle time you choose, and a tap brings it back.
+            That first tap only wakes the light; tap again to fetch a new screen. Check-ins don&apos;t count as activity, so the light
+            stays dim between them.
           </li>
           <li>
             Keep the screen clean of ghosting:

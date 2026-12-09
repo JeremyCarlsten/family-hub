@@ -75,6 +75,12 @@ export async function importCalendar(f: FormData) {
   done();
 }
 
+export async function syncCalendar(f: FormData) {
+  const { hub, householdId } = await requireGuardian();
+  await hub.calendars.sync(householdId, text(f, 'calendarId'));
+  done();
+}
+
 export async function updateCalendar(f: FormData) {
   const { hub, householdId } = await requireGuardian();
   await hub.calendars.update(householdId, text(f, 'calendarId'), { memberIds: memberSelection(f) });

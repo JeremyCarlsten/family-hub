@@ -7,6 +7,7 @@ import { requireGuardian } from '@/server/session';
 import { serviceClient } from '@/server/supabase';
 import * as act from './actions';
 import { AddKindleForm, ReplaceCredentialForm } from './credential-forms';
+import { PendingButton } from './pending-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,10 +197,16 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                 <MemberChoices members={members} selected={c.members === 'everyone' ? [] : c.members} everyone={c.members === 'everyone'} />
                 <button className={quiet}>Save Members</button>
               </form>
-              <form action={act.removeCalendar}>
-                <input type="hidden" name="calendarId" value={c.id} />
-                <button className={quiet}>Stop importing</button>
-              </form>
+              <div className="flex gap-4">
+                <form action={act.syncCalendar}>
+                  <input type="hidden" name="calendarId" value={c.id} />
+                  <PendingButton className={quiet} pending="Syncing…">Sync now</PendingButton>
+                </form>
+                <form action={act.removeCalendar}>
+                  <input type="hidden" name="calendarId" value={c.id} />
+                  <button className={quiet}>Stop importing</button>
+                </form>
+              </div>
             </li>
           ))}
         </ul>

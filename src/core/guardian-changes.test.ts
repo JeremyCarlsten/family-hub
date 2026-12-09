@@ -41,6 +41,35 @@ describe('Guardian changes reach the Device', () => {
     expect(text).toMatch(/Sam\nNothing scheduled/);
   });
 
+  it('Sync now shows a Calendar change right away, without waiting for the refresh schedule', async () => {
+    const t = await setup();
+    await t.view();
+    t.calendars.setEvents('gcal:kids', [
+      { id: 'b', title: 'Dentist', start: { dateTime: '2026-12-08T13:00:00-06:00' }, end: { dateTime: '2026-12-08T14:00:00-06:00' } },
+    ]);
+    t.clock.advanceMinutes(1);
+    expect(await t.view()).toContain('Swim');
+
+    expect(await t.hub.calendars.sync(t.household.id, t.calendar.id)).toEqual({ ok: true });
+    const text = await t.view();
+    expect(text).toContain('Dentist');
+    expect(text).not.toContain('Swim');
+  });
+
+  it('Sync now reports a failed refresh and keeps the previous Events', async () => {
+    const t = await setup();
+    t.calendars.fail('gcal:kids');
+    const result = await t.hub.calendars.sync(t.household.id, t.calendar.id);
+    expect(result.ok).toBe(false);
+    expect(await t.view()).toContain('Swim');
+  });
+
+  it("Sync now refuses another Household's Calendar", async () => {
+    const t = await setup();
+    const other = await t.hub.households.create({ name: 'Elsewhere', timeZone: 'America/Chicago' });
+    await expect(t.hub.calendars.sync(other.id, t.calendar.id)).rejects.toThrow();
+  });
+
   it('removing a Calendar removes its Events', async () => {
     const t = await setup();
     await t.hub.calendars.remove(t.household.id, t.calendar.id);

@@ -36,14 +36,17 @@ const hashCredential =(credential: string) => createHash('sha256').update(creden
 export const REFRESH_AFTER_MINUTES = 15;
 
 export function createHub({ store, clock, calendarProvider, renderSecret, defer }: HubDeps) {
-  async function syncCalendar(calendarId: string, providerRef: string) {
+  async function syncCalendar(calendarId: string, providerRef: string): Promise<{ ok: true } | { ok: false; error: string }> {
     const now = clock.now();
     const window = { from: new Date(now.getTime() - 86_400_000), to: new Date(now.getTime() + 8 * 86_400_000) };
     try {
       const events = await calendarProvider.listEvents(providerRef, window);
       await store.recordSync(calendarId, { at: now, events });
+      return { ok: true };
     } catch (err) {
-      await store.recordSync(calendarId, { at: now, error: err instanceof Error ? err.message : String(err) });
+      const error = err instanceof Error ? err.message : String(err);
+      await store.recordSync(calendarId, { at: now, error });
+      return { ok: false, error };
     }
   }
 
@@ -147,6 +150,11 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
           ...(patch.name !== undefined && { name: patch.name }),
           ...(patch.memberIds !== undefined && { members: patch.memberIds }),
         });
+      },
+      /** Refresh a Calendar from its provider now, ignoring the refresh schedule. */
+      async sync(householdId: string, calendarId: string) {
+        const calendar = await owned(householdId, store.getCalendar(calendarId), 'Calendar');
+        return syncCalendar(calendar.id, calendar.providerRef);
       },
       async remove(householdId: string, calendarId: string) {
         await owned(householdId, store.getCalendar(calendarId), 'Calendar');

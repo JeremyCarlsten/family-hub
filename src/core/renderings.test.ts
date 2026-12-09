@@ -46,6 +46,24 @@ describe('Renderings', () => {
     expect([png.width, png.height]).toEqual([758, 1024]);
   });
 
+  it('draws at the screen size the Device reports, so a reader rotated to landscape gets a landscape image', async () => {
+    const t = await setup();
+    const res = await t.hub.handle(
+      new Request('https://hub.test/api/display', { headers: { 'Access-Token': t.credential, 'png-width': '1024', 'png-height': '758' } }),
+    );
+    const { png } = await fetchPng(t, ((await res.json()) as { image_url: string }).image_url);
+    expect([png.width, png.height]).toEqual([1024, 758]);
+  });
+
+  it('falls back to the configured size when the reported size is missing or implausible', async () => {
+    const t = await setup();
+    const res = await t.hub.handle(
+      new Request('https://hub.test/api/display', { headers: { 'Access-Token': t.credential, 'png-width': '0', 'png-height': 'huge' } }),
+    );
+    const { png } = await fetchPng(t, ((await res.json()) as { image_url: string }).image_url);
+    expect([png.width, png.height]).toEqual([758, 1024]);
+  });
+
   it('lets CDNs cache renderings forever, since their URL changes whenever their content does', async () => {
     const t = await setup();
     const { res } = await fetchPng(t, (await t.display()).image_url);

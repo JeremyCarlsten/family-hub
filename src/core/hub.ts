@@ -69,6 +69,32 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     return buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
   }
 
+  /**
+   * The origin the Device reached us on, so its image links work from where it is: a LAN address in
+   * development (where the server sees itself as localhost) or the public host behind a proxy.
+   */
+  function deviceFacingOrigin(request: Request, url: URL) {
+    const first = (name: string) => request.headers.get(name)?.split(',')[0].trim() || undefined;
+    const host = first('x-forwarded-host') ?? first('host') ?? url.host;
+    const proto = first('x-forwarded-proto') ?? url.protocol.replace(/:$/, '');
+    return `${proto === 'https' ? 'https' : 'http'}://${host}`;
+  }
+
+  /**
+   * The image to draw. A Device that reports its screen size (the TRMNL plugin sends `png-width` and
+   * `png-height` for the reader's current rotation) gets exactly that, drawn upright; otherwise the
+   * size and orientation configured for it.
+   */
+  function imageSpecFor(device: Device, request: Request): ImageSpec {
+    const reported = (name: string) => {
+      const n = Number(request.headers.get(name));
+      return Number.isInteger(n) && n >= 100 && n <= 4000 ? n : null;
+    };
+    const [width, height] = [reported('png-width'), reported('png-height')];
+    if (width && height) return { width, height, orientation: 'portrait', grayLevels: device.grayLevels };
+    return { width: device.width, height: device.height, orientation: device.orientation, grayLevels: device.grayLevels };
+  }
+
   async function handleDisplay(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const credential = request.headers.get('access-token') ?? url.searchParams.get('token');
@@ -78,17 +104,15 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     await store.updateDevice(device.id, { lastCheckInAt: clock.now() });
     const content = await contentFor(device);
     if (!content) return Response.json({ error: 'unauthorized' }, { status: 401 });
-    const snapshot: RenderSnapshot = {
-      content,
-      image: { width: device.width, height: device.height, orientation: device.orientation, grayLevels: device.grayLevels },
-    };
+    const snapshot: RenderSnapshot = { content, image: imageSpecFor(device, request) };
     const hash = createHmac('sha256', renderSecret).update(JSON.stringify(snapshot)).digest('hex');
     if (!(await store.getRender(hash))) await store.putRender({ hash, content: snapshot });
+    const origin = deviceFacingOrigin(request, url);
     return Response.json({
       status: 0,
       filename: hash,
-      image_url: `${url.origin}/api/renders/${hash}.png`,
-      html_url: `${url.origin}/api/renders/${hash}.html`,
+      image_url: `${origin}/api/renders/${hash}.png`,
+      html_url: `${origin}/api/renders/${hash}.html`,
       refresh_rate: device.pollIntervalSeconds,
     });
   }

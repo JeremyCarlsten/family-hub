@@ -79,6 +79,12 @@ describe('Guardian changes reach the Device', () => {
     expect(await t.view()).toContain('Sam');
   });
 
+  it('previews a Dashboard exactly as its Device shows it', async () => {
+    const t = await setup();
+    const { html } = await pollDashboardHtml(t.hub, t.credential);
+    expect(await t.hub.dashboards.previewHtml(t.household.id, t.hallway.id)).toBe(html);
+  });
+
   it('does not delete a Dashboard that a Device still shows', async () => {
     const t = await setup();
     await expect(t.hub.dashboards.remove(t.household.id, t.hallway.id)).rejects.toThrow(/in use/);

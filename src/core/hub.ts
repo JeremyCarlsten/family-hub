@@ -47,10 +47,10 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     }
   }
 
-  async function contentFor(device: Device) {
+  async function contentFor(device: Pick<Device, 'householdId' | 'dashboardId'>) {
     const dashboard = await store.getDashboard(device.dashboardId);
     const household = await store.getHousehold(device.householdId);
-    if (!dashboard || !household) return null;
+    if (!dashboard || !household || dashboard.householdId !== household.id) return null;
     const members = await store.listMembers(household.id);
     const calendars = contributingCalendars(dashboard, await store.listCalendars(household.id));
 
@@ -170,6 +170,13 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
       async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[] }) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
         await store.updateDashboard(dashboardId, patch);
+      },
+      /** The Dashboard as a Device would show it now, as plain HTML. */
+      async previewHtml(householdId: string, dashboardId: string) {
+        await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
+        const content = await contentFor({ householdId, dashboardId });
+        if (!content) throw new NotFoundError('Dashboard');
+        return renderDashboardHtml(content);
       },
       async remove(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');

@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { toStaticHtml } from './static-html';
 import type { DashboardContent } from './dashboard';
 
 /**
@@ -40,7 +40,7 @@ export function DashboardView({ content }: { content: DashboardContent }) {
 export function renderDashboardHtml(content: DashboardContent): string {
   return (
     '<!DOCTYPE html>' +
-    renderToStaticMarkup(
+    toStaticHtml(
       <html lang="en">
         {/* A standalone document for Devices, not a Next.js page. */}
         {/* eslint-disable-next-line @next/next/no-head-element */}

@@ -6,3 +6,16 @@ body {
   color: #242722;
   font-family: system-ui, sans-serif;
 }
+
+::selection {
+  background: #e7e5e4;
+  color: #1c1917;
+}
+
+input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+input[type='color']::-webkit-color-swatch {
+  border: none;
+  border-radius: 0.25rem;
+}

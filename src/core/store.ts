@@ -6,6 +6,13 @@ export interface Household {
   timeZone: string;
   /** How old a Dashboard's data may get before it is marked "may be out of date". */
   staleAfterMinutes: number;
+  /** Local times ("HH:mm") between which Devices sleep instead of polling; null polls all night. */
+  quietHours: QuietHours | null;
+}
+
+export interface QuietHours {
+  start: string;
+  end: string;
 }
 
 export interface Member {

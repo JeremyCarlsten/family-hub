@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const { user, householdId } = await requireGuardian();
   const params = request.nextUrl.searchParams;
   const done = (status: string) => {
-    const res = NextResponse.redirect(new URL(`/household?google=${status}#calendars`, request.url));
+    const res = NextResponse.redirect(new URL(`/household?tab=calendars&google=${status}`, request.url));
     res.cookies.delete({ name: 'google_oauth_state', path: '/api/google' });
     return res;
   };

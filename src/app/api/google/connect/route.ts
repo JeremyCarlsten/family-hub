@@ -7,7 +7,7 @@ import { requireGuardian } from '@/server/session';
 /** Start a Guardian's read-only Google Calendar grant. */
 export async function GET(request: NextRequest) {
   const { user } = await requireGuardian();
-  if (!env.googleConfigured) return NextResponse.redirect(new URL('/household?google=unconfigured#calendars', request.url));
+  if (!env.googleConfigured) return NextResponse.redirect(new URL('/household?tab=calendars&google=unconfigured', request.url));
   const state = randomBytes(24).toString('base64url');
   const consent = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   consent.search = new URLSearchParams({

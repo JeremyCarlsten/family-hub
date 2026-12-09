@@ -9,7 +9,7 @@ import * as act from './actions';
 import { AddKindleForm, ReplaceCredentialForm } from './credential-forms';
 import { PendingButton } from './pending-button';
 import { TabBar } from './tab-bar';
-import { AddPanel, colorInput, danger, Field, Hint, input, List, Notice, PanelHeader, Pill, primary, quiet, Row, secondary, Swatch } from './ui';
+import { AddPanel, Checkbox, colorInput, danger, Field, Hint, input, List, Notice, PanelHeader, Pill, primary, quiet, Row, secondary, Swatch } from './ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,9 +70,9 @@ function overdue(dev: Device, household: Household, now: Date) {
 
 const every = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`);
 
-export default async function HouseholdPage({ searchParams }: { searchParams: Promise<{ google?: string; tab?: string }> }) {
+export default async function HouseholdPage({ searchParams }: { searchParams: Promise<{ google?: string; tab?: string; weather?: string }> }) {
   const { hub, householdId, db, user } = await requireGuardian();
-  const { google, tab: requested } = await searchParams;
+  const { google, tab: requested, weather } = await searchParams;
   const tab: Tab = TABS.some((t) => t.id === requested) ? (requested as Tab) : 'household';
   const [household, members, calendars, dashboards, devices] = await Promise.all([
     hub.households.get(householdId),
@@ -189,8 +189,36 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     </div>
                   </fieldset>
                 </div>
+                <Hint>Devices don&apos;t check for changes during quiet hours and update once when they end. Clear both times to update all night.</Hint>
+
+                <div className="grid gap-4 border-t border-stone-200 pt-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+                  <Field label="Show tomorrow from">
+                    <input name="showTomorrowFrom" type="time" defaultValue={household.showTomorrowFrom ?? ''} className={input} />
+                  </Field>
+                  <Field label="Weather for">
+                    <input
+                      name="weatherLocation"
+                      defaultValue={household.weatherLocation?.name ?? ''}
+                      placeholder="Town, city or US ZIP code"
+                      className={input}
+                    />
+                  </Field>
+                  <Field label="Temperatures in">
+                    <select name="temperatureUnit" defaultValue={household.temperatureUnit} className={input}>
+                      <option value="fahrenheit">°F</option>
+                      <option value="celsius">°C</option>
+                    </select>
+                  </Field>
+                </div>
+                {weather === 'notfound' && <Notice tone="warn">Couldn&apos;t find that place. Try adding the state or country.</Notice>}
+                {weather === 'unavailable' && <Notice tone="bad">Couldn&apos;t reach the weather service to look that place up. Try again later.</Notice>}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
-                  <Hint>Devices don&apos;t check for changes during quiet hours and update once when they end. Clear both times to update all night.</Hint>
+                  <Hint>
+                    In the evening, Dashboards switch to tomorrow at this time; clear it to show today until midnight. The weather place
+                    can be a town or a US ZIP code; it is looked up and forecast by Open-Meteo, which receives only what you type and
+                    its coordinates. Leave it empty for no
+                    weather.
+                  </Hint>
                   <button className={primary}>Save settings</button>
                 </div>
               </form>
@@ -394,6 +422,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                       <span className="flex items-center gap-2.5">
                         <span className="font-medium text-stone-900">{d.name}</span>
                         <Pill tone="neutral">{shownOn === 0 ? 'Not on a Device' : `On ${shownOn} ${shownOn === 1 ? 'Device' : 'Devices'}`}</Pill>
+                        {!d.showWeather && <Pill tone="neutral">No weather</Pill>}
                       </span>
                       <Link href={`/household/preview/${d.id}`} target="_blank" className={secondary}>
                         Preview
@@ -402,6 +431,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     <form action={act.updateDashboard} className="flex flex-wrap items-center gap-3">
                       <input type="hidden" name="dashboardId" value={d.id} />
                       <MemberChoices members={members} selected={d.memberIds} />
+                      <Checkbox name="showWeather" label="Show weather" defaultChecked={d.showWeather} />
                       <button className={secondary}>Save</button>
                     </form>
                     {shownOn === 0 && (
@@ -423,6 +453,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                   <legend className="mb-2 text-[13px] font-medium text-stone-700">Members shown</legend>
                   <MemberChoices members={members} selected={[]} />
                 </fieldset>
+                <Checkbox name="showWeather" label="Show weather" defaultChecked />
                 <button className={`${primary} self-start`}>Create Dashboard</button>
               </form>
             </AddPanel>

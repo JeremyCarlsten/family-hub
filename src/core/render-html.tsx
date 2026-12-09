@@ -1,22 +1,47 @@
 import { toStaticHtml } from './static-html';
 import type { DashboardContent } from './dashboard';
+import type { DashboardWeather } from './weather';
+import { WeatherGlyph } from './weather-icons';
 
 /**
  * The single layout every rendering uses (in two columns on a wide screen). Styles are inline flexbox only, so the same tree
  * renders as plain HTML (no JavaScript, old browsers) and as an image.
  */
+/** Top-right: icon and high/low large, then conditions, chance of rain and wind. */
+function WeatherCorner({ weather }: { weather: DashboardWeather }) {
+  const details = [weather.condition, weather.rain].filter(Boolean).join(' · ');
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginLeft: 24, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        {weather.icon && <WeatherGlyph icon={weather.icon} size={52} />}
+        <div style={{ display: 'flex', alignItems: 'baseline', marginLeft: weather.icon ? 12 : 0 }}>
+          <strong style={{ fontSize: 46, lineHeight: 1 }}>{weather.high}</strong>
+          <span style={{ fontSize: 28, marginLeft: 8 }}> / {weather.low}</span>
+        </div>
+      </div>
+      {details && <div style={{ display: 'flex', fontSize: 22, marginTop: 6 }}>{details}</div>}
+      {weather.wind && <div style={{ display: 'flex', fontSize: 22, marginTop: 2 }}>{weather.wind}</div>}
+    </div>
+  );
+}
+
 export function DashboardView({ content, columns = 1 }: { content: DashboardContent; columns?: 1 | 2 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: 28, width: '100%', height: '100%', overflow: 'hidden' }}>
-      <h1 style={{ fontSize: 44, margin: 0, flexShrink: 0 }}>{content.dateLabel}</h1>
-      {(content.updatedLabel || content.stale) && (
-        <header style={{ display: 'flex', alignItems: 'center', fontSize: 22, marginTop: 6, flexShrink: 0 }}>
-          {content.updatedLabel && <span>{content.updatedLabel}</span>}
-          {content.stale && (
-            <strong style={{ marginLeft: 16, padding: '2px 10px', background: '#000', color: '#fff' }}>May be out of date</strong>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+          <h1 style={{ fontSize: 44, margin: 0 }}>{content.dateLabel}</h1>
+          {(content.updatedLabel || content.stale) && (
+            <header style={{ display: 'flex', alignItems: 'center', fontSize: 22, marginTop: 6 }}>
+              {content.updatedLabel && <span>{content.updatedLabel}</span>}
+              {content.stale && (
+                <strong style={{ marginLeft: 16, padding: '2px 10px', background: '#000', color: '#fff' }}>May be out of date</strong>
+              )}
+            </header>
           )}
-        </header>
-      )}
+        </div>
+        {content.weather && <WeatherCorner weather={content.weather} />}
+      </div>
       <div style={{ display: 'flex', flexDirection: columns === 2 ? 'row' : 'column', flexWrap: 'wrap', justifyContent: 'space-between' }}>
       {content.groups.map((group) => (
         <section key={group.label} style={{ display: 'flex', flexDirection: 'column', marginTop: 22, flexShrink: 0, width: columns === 2 ? '48%' : '100%' }}>

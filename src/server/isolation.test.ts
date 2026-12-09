@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createHub } from '@/core/hub';
-import { FakeCalendarProvider, FixedClock, poll, pollDashboardHtml } from '@/core/test-support';
+import { FakeCalendarProvider, FakeWeatherProvider, FixedClock, poll, pollDashboardHtml } from '@/core/test-support';
 import { createSupabaseStore } from './supabase-store';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -22,6 +22,7 @@ function hubOver(db: SupabaseClient, calendars = new FakeCalendarProvider()) {
       store: createSupabaseStore(db),
       clock: new FixedClock(new Date('2026-12-08T15:00:00Z')),
       calendarProvider: calendars,
+      weatherProvider: new FakeWeatherProvider(),
       renderSecret: 'test-render-secret',
       defer: () => undefined,
     }),

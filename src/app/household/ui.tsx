@@ -62,6 +62,16 @@ export function Field({ label, children, className = '' }: { label: string; chil
   );
 }
 
+/** A checkbox the height of a field, so it lines up in a row of inputs. */
+export function Checkbox({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
+  return (
+    <label className="flex h-9 cursor-pointer select-none items-center gap-2 text-[15px] text-stone-800">
+      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="size-4 cursor-pointer accent-stone-900" />
+      {label}
+    </label>
+  );
+}
+
 export function Hint({ children }: { children: ReactNode }) {
   return <p className="max-w-prose text-sm leading-relaxed text-stone-600">{children}</p>;
 }

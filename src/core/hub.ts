@@ -69,6 +69,17 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     return buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
   }
 
+  /**
+   * The origin the Device reached us on, so its image links work from where it is: a LAN address in
+   * development (where the server sees itself as localhost) or the public host behind a proxy.
+   */
+  function deviceFacingOrigin(request: Request, url: URL) {
+    const first = (name: string) => request.headers.get(name)?.split(',')[0].trim() || undefined;
+    const host = first('x-forwarded-host') ?? first('host') ?? url.host;
+    const proto = first('x-forwarded-proto') ?? url.protocol.replace(/:$/, '');
+    return `${proto === 'https' ? 'https' : 'http'}://${host}`;
+  }
+
   async function handleDisplay(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const credential = request.headers.get('access-token') ?? url.searchParams.get('token');
@@ -84,11 +95,12 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     };
     const hash = createHmac('sha256', renderSecret).update(JSON.stringify(snapshot)).digest('hex');
     if (!(await store.getRender(hash))) await store.putRender({ hash, content: snapshot });
+    const origin = deviceFacingOrigin(request, url);
     return Response.json({
       status: 0,
       filename: hash,
-      image_url: `${url.origin}/api/renders/${hash}.png`,
-      html_url: `${url.origin}/api/renders/${hash}.html`,
+      image_url: `${origin}/api/renders/${hash}.png`,
+      html_url: `${origin}/api/renders/${hash}.html`,
       refresh_rate: device.pollIntervalSeconds,
     });
   }

@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { buildDashboard, contributingCalendars } from './dashboard';
 import { renderDashboardHtml } from './render-html';
+import { nextPollSeconds } from './polling';
 import { renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
-import type { CalendarMembers, Device, Store } from './store';
+import type { CalendarMembers, Device, QuietHours, Store } from './store';
 
 export interface HubDeps {
   store: Store;
@@ -66,7 +67,8 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
     const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
-    return buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
+    const content = buildDashboard({ household, dashboard, members, calendars: withEvents, now: clock.now() });
+    return { content, household, refreshing: due.length > 0 };
   }
 
   /**
@@ -102,8 +104,9 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
     if (!device || device.revoked) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
     await store.updateDevice(device.id, { lastCheckInAt: clock.now() });
-    const content = await contentFor(device);
-    if (!content) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    const found = await contentFor(device);
+    if (!found) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    const { content, household, refreshing } = found;
     const snapshot: RenderSnapshot = { content, image: imageSpecFor(device, request) };
     const hash = createHmac('sha256', renderSecret).update(JSON.stringify(snapshot)).digest('hex');
     if (!(await store.getRender(hash))) await store.putRender({ hash, content: snapshot });
@@ -113,7 +116,13 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
       filename: hash,
       image_url: `${origin}/api/renders/${hash}.png`,
       html_url: `${origin}/api/renders/${hash}.html`,
-      refresh_rate: device.pollIntervalSeconds,
+      refresh_rate: nextPollSeconds({
+        now: clock.now(),
+        timeZone: household.timeZone,
+        quietHours: household.quietHours,
+        intervalSeconds: device.pollIntervalSeconds,
+        refreshing,
+      }),
     });
   }
 
@@ -147,10 +156,10 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
 
   return {
     households: {
-      create: (h: { name: string; timeZone: string; staleAfterMinutes?: number }) =>
-        store.createHousehold({ staleAfterMinutes: 120, ...h }),
+      create: (h: { name: string; timeZone: string; staleAfterMinutes?: number; quietHours?: QuietHours | null }) =>
+        store.createHousehold({ staleAfterMinutes: 120, quietHours: { start: '22:00', end: '06:00' }, ...h }),
       get: (householdId: string) => store.getHousehold(householdId),
-      update: (householdId: string, patch: { name?: string; timeZone?: string; staleAfterMinutes?: number }) =>
+      update: (householdId: string, patch: { name?: string; timeZone?: string; staleAfterMinutes?: number; quietHours?: QuietHours | null }) =>
         store.updateHousehold(householdId, patch),
     },
     members: {
@@ -212,9 +221,9 @@ export function createHub({ store, clock, calendarProvider, renderSecret, defer 
       /** The Dashboard as a Device would show it now, as plain HTML. */
       async previewHtml(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
-        const content = await contentFor({ householdId, dashboardId });
-        if (!content) throw new NotFoundError('Dashboard');
-        return renderDashboardHtml(content);
+        const found = await contentFor({ householdId, dashboardId });
+        if (!found) throw new NotFoundError('Dashboard');
+        return renderDashboardHtml(found.content);
       },
       async remove(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');

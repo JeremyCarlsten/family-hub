@@ -11,6 +11,7 @@ const toHousehold = (r: Row): Household => ({
   name: r.name as string,
   timeZone: r.time_zone as string,
   staleAfterMinutes: r.stale_after_minutes as number,
+  quietHours: r.quiet_start && r.quiet_end ? { start: r.quiet_start as string, end: r.quiet_end as string } : null,
 });
 const toMember = (r: Row): Member => ({
   id: r.id as string,
@@ -57,6 +58,12 @@ function columns(patch: Record<string, unknown>, names: Record<string, string>):
     if (key === 'members') {
       out.for_everyone = value === 'everyone';
       out.member_ids = value === 'everyone' ? [] : value;
+      continue;
+    }
+    if (key === 'quietHours') {
+      const q = value as Household['quietHours'];
+      out.quiet_start = q?.start ?? null;
+      out.quiet_end = q?.end ?? null;
       continue;
     }
     const column = names[key];

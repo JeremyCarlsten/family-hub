@@ -13,7 +13,16 @@ const done = () => revalidatePath('/household');
 
 export async function updateHousehold(f: FormData) {
   const { hub, householdId } = await requireGuardian();
-  await hub.households.update(householdId, { name: text(f, 'name'), timeZone: text(f, 'timeZone'), staleAfterMinutes: int(f, 'staleAfterMinutes') });
+  const [start, end] = [text(f, 'quietStart'), text(f, 'quietEnd')];
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  // Clearing either time turns quiet hours off.
+  const quietHours = hhmm.test(start) && hhmm.test(end) ? { start, end } : null;
+  await hub.households.update(householdId, {
+    name: text(f, 'name'),
+    timeZone: text(f, 'timeZone'),
+    staleAfterMinutes: int(f, 'staleAfterMinutes'),
+    quietHours,
+  });
   done();
 }
 

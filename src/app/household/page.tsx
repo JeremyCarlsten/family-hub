@@ -100,8 +100,21 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
             <span className="text-sm">Mark out of date after (minutes)</span>
             <input name="staleAfterMinutes" type="number" min={1} defaultValue={household.staleAfterMinutes} className={input} />
           </label>
+          <fieldset className="flex items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-sm">Quiet hours from</span>
+              <input name="quietStart" type="time" defaultValue={household.quietHours?.start ?? ''} className={input} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm">until</span>
+              <input name="quietEnd" type="time" defaultValue={household.quietHours?.end ?? ''} className={input} />
+            </label>
+          </fieldset>
           <button className={button}>Save</button>
         </form>
+        <p className="mt-2 text-sm text-stone-600">
+          During quiet hours Devices don&apos;t check for changes; they update once when quiet hours end. Clear both times to update all night.
+        </p>
       </Section>
 
       <Section id="guardians" title="Guardians">

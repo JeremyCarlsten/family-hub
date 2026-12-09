@@ -54,30 +54,44 @@ export interface Render {
   content: unknown;
 }
 
+type New<T> = Omit<T, 'id'>;
+type Patch<T> = Partial<Omit<T, 'id' | 'householdId'>>;
+
 /**
  * Persistence port. The memory implementation backs tests; the Supabase implementation
- * backs production, where Household isolation is enforced by row-level security.
+ * backs production, where Household isolation is also enforced by row-level security.
  */
 export interface Store {
-  createHousehold(h: Omit<Household, 'id'>): Promise<Household>;
+  createHousehold(h: New<Household>): Promise<Household>;
   getHousehold(id: string): Promise<Household | null>;
+  updateHousehold(id: string, patch: Patch<Household>): Promise<void>;
 
-  addMember(m: Omit<Member, 'id'>): Promise<Member>;
+  addMember(m: New<Member>): Promise<Member>;
+  getMember(id: string): Promise<Member | null>;
   listMembers(householdId: string): Promise<Member[]>;
+  updateMember(id: string, patch: Patch<Member>): Promise<void>;
+  removeMember(id: string): Promise<void>;
 
-  addCalendar(c: Omit<Calendar, 'id'>): Promise<Calendar>;
+  addCalendar(c: New<Calendar>): Promise<Calendar>;
+  getCalendar(id: string): Promise<Calendar | null>;
   listCalendars(householdId: string): Promise<Calendar[]>;
+  updateCalendar(id: string, patch: Patch<Calendar>): Promise<void>;
+  removeCalendar(id: string): Promise<void>;
+  /** Record a refresh: a success replaces the Calendar's Events; a failure keeps them. */
   recordSync(calendarId: string, result: { at: Date; events: ProviderEvent[] } | { at: Date; error: string }): Promise<void>;
   listEvents(calendarId: string): Promise<ProviderEvent[]>;
 
-  createDashboard(d: Omit<Dashboard, 'id'>): Promise<Dashboard>;
+  createDashboard(d: New<Dashboard>): Promise<Dashboard>;
   getDashboard(id: string): Promise<Dashboard | null>;
+  listDashboards(householdId: string): Promise<Dashboard[]>;
+  updateDashboard(id: string, patch: Patch<Dashboard>): Promise<void>;
+  removeDashboard(id: string): Promise<void>;
 
-  createDevice(d: Omit<Device, 'id'>): Promise<Device>;
+  createDevice(d: New<Device>): Promise<Device>;
   getDevice(id: string): Promise<Device | null>;
   listDevices(householdId: string): Promise<Device[]>;
   findDeviceByCredentialHash(hash: string): Promise<Device | null>;
-  updateDevice(id: string, patch: Partial<Pick<Device, 'revoked' | 'lastCheckInAt' | 'credentialHash' | 'dashboardId'>>): Promise<void>;
+  updateDevice(id: string, patch: Patch<Device>): Promise<void>;
 
   putRender(r: Render): Promise<void>;
   getRender(hash: string): Promise<Render | null>;

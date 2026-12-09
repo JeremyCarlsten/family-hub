@@ -2,76 +2,85 @@ import { randomUUID } from 'node:crypto';
 import type { ProviderEvent } from './calendar-provider';
 import type { Calendar, Dashboard, Device, Household, Member, Render, Store } from './store';
 
-export function createMemoryStore(): Store {
-  const households = new Map<string, Household>();
-  const members = new Map<string, Member>();
-  const calendars = new Map<string, Calendar>();
-  const events = new Map<string, ProviderEvent[]>();
-  const dashboards = new Map<string, Dashboard>();
-  const devices = new Map<string, Device>();
-  const renders = new Map<string, Render>();
-
-  const insert = <T extends { id: string }>(map: Map<string, T>, value: Omit<T, 'id'>): T => {
-    const row = { ...value, id: randomUUID() } as T;
-    map.set(row.id, row);
-    return structuredClone(row);
+function table<T extends { id: string }>() {
+  const rows = new Map<string, T>();
+  return {
+    async insert(value: Omit<T, 'id'>): Promise<T> {
+      const row = { ...value, id: randomUUID() } as T;
+      rows.set(row.id, row);
+      return structuredClone(row);
+    },
+    async get(id: string): Promise<T | null> {
+      return structuredClone(rows.get(id) ?? null);
+    },
+    async where(pred: (row: T) => boolean): Promise<T[]> {
+      return [...rows.values()].filter(pred).map((r) => structuredClone(r));
+    },
+    async update(id: string, patch: Partial<T>): Promise<void> {
+      const row = rows.get(id);
+      if (row) Object.assign(row, structuredClone(patch));
+    },
+    async remove(id: string): Promise<void> {
+      rows.delete(id);
+    },
   };
+}
+
+export function createMemoryStore(): Store {
+  const households = table<Household>();
+  const members = table<Member>();
+  const calendars = table<Calendar>();
+  const dashboards = table<Dashboard>();
+  const devices = table<Device>();
+  const events = new Map<string, ProviderEvent[]>();
+  const renders = new Map<string, Render>();
+  const inHousehold = (householdId: string) => (row: { householdId: string }) => row.householdId === householdId;
 
   return {
-    async createHousehold(h) {
-      return insert(households, h);
-    },
-    async getHousehold(id) {
-      return structuredClone(households.get(id) ?? null);
-    },
-    async addMember(m) {
-      return insert(members, m);
-    },
-    async listMembers(householdId) {
-      return [...members.values()].filter((m) => m.householdId === householdId).map((m) => structuredClone(m));
-    },
-    async addCalendar(c) {
-      return insert(calendars, c);
-    },
-    async listCalendars(householdId) {
-      return [...calendars.values()].filter((c) => c.householdId === householdId).map((c) => structuredClone(c));
+    createHousehold: households.insert,
+    getHousehold: households.get,
+    updateHousehold: households.update,
+
+    addMember: members.insert,
+    getMember: members.get,
+    listMembers: (householdId) => members.where(inHousehold(householdId)),
+    updateMember: members.update,
+    removeMember: members.remove,
+
+    addCalendar: calendars.insert,
+    getCalendar: calendars.get,
+    listCalendars: (householdId) => calendars.where(inHousehold(householdId)),
+    updateCalendar: calendars.update,
+    async removeCalendar(id) {
+      await calendars.remove(id);
+      events.delete(id);
     },
     async recordSync(calendarId, result) {
-      const cal = calendars.get(calendarId);
-      if (!cal) return;
       if ('events' in result) {
         events.set(calendarId, structuredClone(result.events));
-        cal.lastSyncedAt = result.at;
-        cal.lastError = null;
+        await calendars.update(calendarId, { lastSyncedAt: result.at, lastError: null });
       } else {
-        cal.lastError = result.error;
+        await calendars.update(calendarId, { lastError: result.error });
       }
     },
     async listEvents(calendarId) {
       return structuredClone(events.get(calendarId) ?? []);
     },
-    async createDashboard(d) {
-      return insert(dashboards, d);
-    },
-    async getDashboard(id) {
-      return structuredClone(dashboards.get(id) ?? null);
-    },
-    async createDevice(d) {
-      return insert(devices, d);
-    },
-    async getDevice(id) {
-      return structuredClone(devices.get(id) ?? null);
-    },
-    async listDevices(householdId) {
-      return [...devices.values()].filter((d) => d.householdId === householdId).map((d) => structuredClone(d));
-    },
+
+    createDashboard: dashboards.insert,
+    getDashboard: dashboards.get,
+    listDashboards: (householdId) => dashboards.where(inHousehold(householdId)),
+    updateDashboard: dashboards.update,
+    removeDashboard: dashboards.remove,
+
+    createDevice: devices.insert,
+    getDevice: devices.get,
+    listDevices: (householdId) => devices.where(inHousehold(householdId)),
     async findDeviceByCredentialHash(hash) {
-      return structuredClone([...devices.values()].find((d) => d.credentialHash === hash) ?? null);
+      return (await devices.where((d) => d.credentialHash === hash))[0] ?? null;
     },
-    async updateDevice(id, patch) {
-      const d = devices.get(id);
-      if (d) Object.assign(d, patch);
-    },
+    updateDevice: devices.update,
+
     async putRender(r) {
       renders.set(r.hash, structuredClone(r));
     },

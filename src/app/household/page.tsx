@@ -211,7 +211,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               {googleCalendars
                 .filter((g) => !imported.has(`google:${user.id}:${g.id}`))
                 .map((g) => (
-                  <option key={g.id} value={`${g.id}\n${g.name}`}>{g.name}</option>
+                  <option key={g.id} value={JSON.stringify({ id: g.id, name: g.name })}>{g.name}</option>
                 ))}
             </select>
             <MemberChoices members={members} selected={[]} everyone={false} />

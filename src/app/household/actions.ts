@@ -69,8 +69,9 @@ const memberSelection = (f: FormData) => (f.get('everyone') ? 'everyone' : f.get
 
 export async function importCalendar(f: FormData) {
   const { hub, householdId, user } = await requireGuardian();
-  const [calendarId, ...name] = text(f, 'calendar').split('\n');
-  await hub.calendars.connect(householdId, { providerRef: googleCalendarRef(user.id, calendarId), name: name.join('\n') || calendarId, memberIds: memberSelection(f) });
+  // JSON, not a newline-separated pair: browsers rewrite newlines in form values as CRLF.
+  const { id, name } = JSON.parse(text(f, 'calendar')) as { id: string; name: string };
+  await hub.calendars.connect(householdId, { providerRef: googleCalendarRef(user.id, id), name: name || id, memberIds: memberSelection(f) });
   done();
 }
 

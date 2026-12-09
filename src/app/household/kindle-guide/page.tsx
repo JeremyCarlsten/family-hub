@@ -126,10 +126,34 @@ export default async function KindleGuidePage() {
         <ul className="flex list-disc flex-col gap-1 pl-6">
           <li>Keep the Kindle on USB power.</li>
           <li>
-            <Path>Tools → More tools → Keep alive</Path>: on. <Path>Settings → Device → Auto suspend timeout</Path>: off.
+            Stop the Kindle sleeping. KOReader can put it to sleep two separate ways, and either one stops the Dashboard updating:
+            <ul className="mt-1 flex list-[circle] flex-col gap-1 pl-6">
+              <li>
+                <Path>Settings → Device → Auto suspend timeout</Path>: off. KOReader&apos;s own timer, 15 minutes unless you change it.
+              </li>
+              <li>
+                <Path>Tools → More tools → Keep alive</Path>, then press <strong>Stay alive</strong>. Pressing Close instead lets the
+                Kindle sleep again. This lasts until the Kindle restarts, so do it again after every restart.
+              </li>
+            </ul>
           </li>
           <li>
             <Path>Settings → Frontlight</Path>: zero.
+          </li>
+          <li>
+            Keep the screen clean of ghosting:
+            <ul className="mt-1 flex list-[circle] flex-col gap-1 pl-6">
+              <li>
+                <Path>Tools → TRMNL Display → E-ink refresh type</Path>: <strong>Full</strong>. The default, UI, leaves faint traces of
+                earlier screens that build up over the day. Full clears the screen each time, at the cost of a brief black flash.
+              </li>
+              <li>
+                <Path>Tools → TRMNL Display → Hide status notifications</Path>, so the &ldquo;Screen updated&rdquo; messages don&apos;t
+                leave their own marks. Errors still show.
+              </li>
+            </ul>
+            The plugin redraws at every check-in, even when nothing changed, so with Full the screen flashes once per poll interval
+            (never during quiet hours). If the flash bothers you, try Flash UI, or raise the Kindle&apos;s interval on the Devices page.
           </li>
           <li>
             <Path>Tools → TRMNL Display → Dashboard gestures</Path>: &ldquo;Hold closes, tap fetches a new screen&rdquo;, so a passing
@@ -141,7 +165,7 @@ export default async function KindleGuidePage() {
         </ul>
         <p>
           The Kindle checks in at the poll interval set for it on the Devices page (5 minutes by default) and only downloads a new
-          image when the Dashboard has changed. If text looks smeared, set <Path>E-ink refresh type</Path> to Full.
+          image when the Dashboard has changed.
         </p>
       </Step>
 
@@ -165,6 +189,11 @@ export default async function KindleGuidePage() {
           <li>
             <strong>The screen doesn&apos;t change:</strong> the Dashboard only changes when its Events or the time do. Use Sync now on
             a Calendar, then tap the screen to fetch.
+          </li>
+          <li>
+            <strong>&ldquo;Sleeping&rdquo; on the screen:</strong> the Kindle went to sleep and stopped checking in. Press the power
+            button to wake it; the plugin fetches a new screen when it wakes. Then check both sleep settings in step 7, and remember
+            Keep alive needs Stay alive again after every restart.
           </li>
           <li>
             <strong>Anything else:</strong> the plugin writes errors to <code>koreader/crash.log</code> on the Kindle&apos;s drive.

@@ -8,8 +8,8 @@ async function household(startIso?: string) {
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago' });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
   const robin = await t.hub.members.add(household.id, { displayName: 'Robin', color: '#993366' });
-  const alex = await t.hub.members.add(household.id, { displayName: 'Alex', color: '#669933' });
-  // Alex is deliberately not on this Dashboard.
+  const quinn = await t.hub.members.add(household.id, { displayName: 'Quinn', color: '#669933' });
+  // Quinn is deliberately not on this Dashboard.
   const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id, robin.id] });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
 
@@ -18,7 +18,7 @@ async function household(startIso?: string) {
     return t.hub.calendars.connect(household.id, { providerRef: ref, name: ref, memberIds });
   };
   const view = async () => (await pollDashboardHtml(t.hub, credential)).text;
-  return { ...t, household, sam, robin, alex, connect, view };
+  return { ...t, household, sam, robin, quinn, connect, view };
 }
 
 const timed = (id: string, title: string, start: string, end: string, extra: Partial<ProviderEvent> = {}): ProviderEvent => ({
@@ -71,12 +71,12 @@ describe('Dashboard content', () => {
 
   it('shows a Calendar mapped to several Members under each Member on the Dashboard, and never shows other Members', async () => {
     const t = await household();
-    await t.connect('gcal:kids', [t.sam.id, t.robin.id, t.alex.id], [timed('a', 'Swim', '2026-12-08T16:00:00-06:00', '2026-12-08T17:00:00-06:00')]);
-    await t.connect('gcal:alex', [t.alex.id], [timed('b', 'Alex secret', '2026-12-08T12:00:00-06:00', '2026-12-08T13:00:00-06:00')]);
+    await t.connect('gcal:kids', [t.sam.id, t.robin.id, t.quinn.id], [timed('a', 'Swim', '2026-12-08T16:00:00-06:00', '2026-12-08T17:00:00-06:00')]);
+    await t.connect('gcal:quinn', [t.quinn.id], [timed('b', 'Quinn secret', '2026-12-08T12:00:00-06:00', '2026-12-08T13:00:00-06:00')]);
     const text = await t.view();
     expect(section(text, 'Sam')).toContain('4:00 PM – 5:00 PM Swim');
     expect(section(text, 'Robin')).toContain('4:00 PM – 5:00 PM Swim');
-    expect(text).not.toContain('Alex');
+    expect(text).not.toContain('Quinn');
   });
 
   it('shows private Events only as Busy', async () => {

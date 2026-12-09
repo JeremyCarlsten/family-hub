@@ -34,7 +34,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium">Time zone</span>
-          <select name="timeZone" required defaultValue="America/Chicago" className="rounded border border-stone-300 px-3 py-2">
+          <select name="timeZone" required defaultValue="" className="rounded border border-stone-300 px-3 py-2">
+            <option value="" disabled>
+              Choose your time zone
+            </option>
             {zones.map((z) => (
               <option key={z}>{z}</option>
             ))}

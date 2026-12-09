@@ -15,7 +15,8 @@ export function hubFor(db: SupabaseClient): Hub {
   return createHub({
     store: createSupabaseStore(db),
     clock: { now: () => new Date() },
-    calendarProvider: createGoogleCalendarProvider(env.google, serviceClient()),
+    // Built on first use, so the app runs without Google credentials until a Calendar refreshes.
+    calendarProvider: { listEvents: (ref, window) => createGoogleCalendarProvider(env.google, serviceClient()).listEvents(ref, window) },
     renderSecret: env.renderSecret,
     defer: (work) => after(work),
   });

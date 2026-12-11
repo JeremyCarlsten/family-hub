@@ -1,0 +1,46 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Agent",
+      "Skill(codebase-design)",
+      "Skill(pr)",
+      "Edit(./**)",
+      "Write(./**)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git status:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git ls-files:*)",
+      "Bash(cd:*)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm test:*)",
+      "Bash(npx tsc --noEmit:*)",
+      "Bash(npx eslint:*)",
+      "Bash(pnpm exec vitest run:*)"
+    ],
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "Edit(./.github/**)",
+      "Edit(./.claude/**)",
+      "Edit(./factory/**)",
+      "Edit(./.mcp.json)",
+      "Edit(./**/.env*)",
+      "Edit(./package-lock.json)",
+      "Edit(./pnpm-lock.yaml)",
+      "Write(./.github/**)",
+      "Write(./.claude/**)",
+      "Write(./factory/**)",
+      "Write(./.mcp.json)",
+      "Write(./**/.env*)",
+      "Read(//proc/**)",
+      "Read(//sys/**)",
+      "Read(//home/runner/work/_temp/**)"
+    ]
+  }
+}

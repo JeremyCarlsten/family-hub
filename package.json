@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:db": "node scripts/test-db.mjs"
+    "test:db": "node scripts/test-db.mjs",
+    "test:factory": "vitest run --config vitest.factory.config.mts"
   },
   "engines": {
     "node": ">=20.9.0"

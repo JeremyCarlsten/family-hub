@@ -1,0 +1,195 @@
+name: Agent review
+
+# Factory review station (#478, #483): adding `agent:review` to a PR runs a
+# fresh-context /code-review in Actions, and so does removing `agent:blocked`,
+# which resumes the review→fix loop (#484) after the maintainer has replied.
+# Every decision (kill switch, bot-actor loop guard, round caps, dry-run
+# redirection to the tracking issue) is made by factory/dispatcher.mjs; this
+# workflow only wires the steps together.
+#
+# pull_request_target runs this file and the factory scripts from main, with
+# secrets, so the agent is treated as running untrusted input:
+# - It runs in its own job with a read-only token. The jobs that change labels
+#   or post comments never run agent code, so nothing the agent writes to the
+#   runner (GITHUB_ENV, GITHUB_PATH, files) reaches a token that can write.
+# - Its tools are an allowlist (factory/agent-workflows/review/claude-settings.json):
+#   read files, `git` reads, and the repo's own check commands (typecheck,
+#   lint, tests), with no free-form shell or network tools.
+# - Those checks run the PR's code next to the Claude OAuth token, so only PRs
+#   opened by someone with repo access (or the factory's bots) run at all: the
+#   dispatcher skips e.g. Dependabot. Dependencies install without install
+#   scripts (npm) and from wheels only (pip), so no upstream package code runs
+#   at install time.
+# - The PR checkout's .claude/ is replaced by main's guardrail settings, so a
+#   PR can't bring its own hooks, skills or permissions.
+# - Only PRs from this repo run (collaborators only).
+
+on:
+  pull_request_target:
+    types: [labeled, unlabeled]
+
+# One factory agent run per PR at a time, across every station workflow: they
+# all share this group name. Other label changes get a group of their own, so
+# they never queue behind or replace a review. A running job is never
+# cancelled; GitHub keeps at most one pending run per group, so a newer event
+# replaces an older one still waiting.
+concurrency:
+  group: >-
+    ${{ (github.event.label.name == 'agent:review' || github.event.label.name == 'agent:blocked')
+        && format('factory-agent-pr-{0}', github.event.pull_request.number)
+        || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  # `agent:review` added asks for a review; `agent:blocked` removed resumes one.
+  LABEL_EVENT: ${{ github.event.action == 'labeled' && 'label-added' || 'label-removed' }}
+
+jobs:
+  dispatch:
+    if: >-
+      ((github.event.action == 'labeled' && github.event.label.name == 'agent:review') ||
+       (github.event.action == 'unlabeled' && github.event.label.name == 'agent:blocked')) &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      station: ${{ steps.dispatch.outputs.station }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FACTORY_ENABLED: ${{ vars.FACTORY_ENABLED }}
+    steps:
+      - name: Checkout factory (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Dispatch
+        id: dispatch
+        run: node factory/github/station-ci.mjs "$LABEL_EVENT"
+
+  review:
+    needs: dispatch
+    if: needs.dispatch.outputs.station == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      outcome: ${{ steps.review.outcome == 'success' && 'succeeded' || 'failed' }}
+      report: ${{ steps.collect.outputs.report }}
+    steps:
+      - name: Checkout factory (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Checkout PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: review-target
+          fetch-depth: 0
+          # The agent gets no git credentials: it can read the PR, not push to it.
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install the PR's dependencies, so the agent can run checks
+        working-directory: review-target
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install factory dependencies and Claude Code
+        run: |
+          npm ci --prefix factory
+          npm install -g @anthropic-ai/claude-code@2.1.291
+          mkdir -p ~/.claude/skills
+          cp -r factory/skills/code-review ~/.claude/skills/
+          # The station's tool allowlist, as user settings so the PR can't widen it.
+          cp factory/agent-workflows/review/claude-settings.json ~/.claude/settings.json
+
+      - name: Apply main's guardrail settings to the PR checkout
+        # The merge-guard hook runs from main's checkout, not the PR's.
+        run: |
+          rm -rf review-target/.claude
+          mkdir -p review-target/.claude
+          sed "s|\$CLAUDE_PROJECT_DIR|$GITHUB_WORKSPACE|g" .claude/settings.json > review-target/.claude/settings.json
+          cat review-target/.claude/settings.json
+
+      - name: Run review agent
+        id: review
+        env:
+          # Read-only; review.mjs uses it for context and drops it before the agent starts.
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          REVIEW_DIR: ${{ github.workspace }}/review-target
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: node factory/agent-workflows/review/review.mjs
+
+      - name: Hand the report to the report job
+        id: collect
+        if: always()
+        # Actions drops a job output that contains a secret, so a report that
+        # leaks the token never leaves this job.
+        run: |
+          delimiter="REPORT_$(openssl rand -hex 16)"
+          {
+            echo "report<<$delimiter"
+            cat "$RUNNER_TEMP/report.md" 2>/dev/null || true
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  report:
+    needs: [dispatch, review]
+    if: always() && needs.dispatch.outputs.station == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FACTORY_ENABLED: ${{ vars.FACTORY_ENABLED }}
+    steps:
+      - name: Checkout factory (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Report
+        env:
+          OUTCOME: ${{ needs.review.outputs.outcome || 'failed' }}
+          REPORT: ${{ needs.review.outputs.report }}
+        run: |
+          # No file means "the station wrote no report", which station-ci explains.
+          if [ -n "$(printf '%s' "$REPORT" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$REPORT" > "$RUNNER_TEMP/report.md"
+          fi
+          node factory/github/station-ci.mjs station-finished review pr "$PR_NUMBER" "$OUTCOME" "$RUNNER_TEMP/report.md"

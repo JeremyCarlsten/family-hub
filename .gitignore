@@ -58,3 +58,8 @@ next-env.d.ts
 *.db-shm
 /data/
 *.log
+
+# Claude Code: per-machine worktrees, local settings and review pages
+/.claude/worktrees/
+/.claude/settings.local.json
+/.lavish/

@@ -34,7 +34,7 @@
 /** @type {FactoryConfig} */
 export const factoryConfig = Object.freeze({
   /** Where dry-run stations post everything they would have posted elsewhere. */
-  trackingIssue: 0, // set by `node factory/github/setup.mjs`
+  trackingIssue: 22,
   trackingIssueTitle: "Factory tracking: dry-run station output",
 
   /**

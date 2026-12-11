@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "pnpm",
+        "dlx",
+        "chrome-devtools-mcp@1.11.0"
+      ],
+      "env": {}
+    }
+  }
+}

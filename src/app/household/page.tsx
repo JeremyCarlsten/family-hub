@@ -23,12 +23,17 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
-/** A Dashboard's Weather Style, sized to sit in a row of fields. */
+/**
+ * A Dashboard's Weather Style, sized to sit in a row of fields.
+ * Every `<select defaultValue>` on this page is keyed by its saved value: React resets a form after its
+ * action, and a select only takes its first `defaultValue`, so without the key it snaps back to the
+ * value it was loaded with and the next Save writes that stale value back.
+ */
 function WeatherStyleChoice({ selected }: { selected: WeatherStyle }) {
   return (
     <label className="flex items-center gap-2 text-sm text-stone-700">
       Weather
-      <select name="weatherStyle" defaultValue={selected} className={input}>
+      <select key={selected} name="weatherStyle" defaultValue={selected} className={input}>
         <option value="forecast">Forecast: high, low and conditions</option>
         <option value="right-now">Right now: temperature and feels-like</option>
         <option value="off">Off</option>
@@ -186,7 +191,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     <input name="name" defaultValue={household.name} required className={input} />
                   </Field>
                   <Field label="Time zone">
-                    <select name="timeZone" defaultValue={zone} className={input}>
+                    <select key={zone} name="timeZone" defaultValue={zone} className={input}>
                       {Intl.supportedValuesOf('timeZone').map((z) => (
                         <option key={z}>{z}</option>
                       ))}
@@ -219,7 +224,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     />
                   </Field>
                   <Field label="Temperatures in">
-                    <select name="temperatureUnit" defaultValue={household.temperatureUnit} className={input}>
+                    <select key={household.temperatureUnit} name="temperatureUnit" defaultValue={household.temperatureUnit} className={input}>
                       <option value="fahrenheit">°F</option>
                       <option value="celsius">°C</option>
                     </select>
@@ -512,7 +517,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                       <form action={act.updateDevice} className="flex flex-wrap items-end gap-3">
                         <input type="hidden" name="deviceId" value={dev.id} />
                         <Field label="Dashboard">
-                          <select name="dashboardId" defaultValue={dev.dashboardId} className={input}>
+                          <select key={dev.dashboardId} name="dashboardId" defaultValue={dev.dashboardId} className={input}>
                             {dashboards.map((d) => (
                               <option key={d.id} value={d.id}>{d.name}</option>
                             ))}

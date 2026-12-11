@@ -1,5 +1,5 @@
 import 'server-only';
-import type { DailyForecast, WeatherLocation, WeatherProvider } from '@/core/weather';
+import type { DailyForecast, HourlyForecast, WeatherLocation, WeatherProvider } from '@/core/weather';
 import { CONDITIONS, daytimeCode, iconFor } from './weather-codes';
 
 // Open-Meteo: free, no API key. Only the Household's chosen place (and its coordinates) is sent.
@@ -17,7 +17,7 @@ export const openMeteoProvider: WeatherProvider = {
       latitude: String(latitude),
       longitude: String(longitude),
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
-      hourly: 'weather_code',
+      hourly: 'weather_code,temperature_2m,apparent_temperature',
       timezone: timeZone,
       forecast_days: '3',
     }).toString();
@@ -30,13 +30,23 @@ export const openMeteoProvider: WeatherProvider = {
         precipitation_probability_max?: (number | null)[];
         wind_speed_10m_max?: (number | null)[];
       };
-      hourly?: { time: string[]; weather_code: (number | null)[] };
+      hourly?: {
+        time: string[];
+        weather_code: (number | null)[];
+        temperature_2m?: (number | null)[];
+        apparent_temperature?: (number | null)[];
+      };
     }>(url);
-    // Hourly codes by local date ("2026-12-09T13:00" → "2026-12-09"), midnight first.
+    // Hourly codes and temperatures by local date ("2026-12-09T13:00" → "2026-12-09"), midnight first.
     const hoursOf = new Map<string, (number | null)[]>();
+    const tempsOf = new Map<string, HourlyForecast[]>();
     hourly?.time.forEach((t, i) => {
       const date = t.slice(0, 10);
       hoursOf.set(date, [...(hoursOf.get(date) ?? []), hourly.weather_code[i]]);
+      const tempC = hourly.temperature_2m?.[i];
+      if (tempC == null) return;
+      const reading = { hour: Number(t.slice(11, 13)), tempC, feelsLikeC: hourly.apparent_temperature?.[i] ?? null };
+      tempsOf.set(date, [...(tempsOf.get(date) ?? []), reading]);
     });
     const days: DailyForecast[] = [];
     daily.time.forEach((date, i) => {
@@ -52,6 +62,7 @@ export const openMeteoProvider: WeatherProvider = {
         condition: (code != null && CONDITIONS[code]) || '',
         icon: iconFor(code),
         windKph: daily.wind_speed_10m_max?.[i] ?? null,
+        hours: tempsOf.get(date) ?? null,
       });
     });
     return days;

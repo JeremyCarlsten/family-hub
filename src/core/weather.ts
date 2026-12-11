@@ -24,7 +24,21 @@ export interface DailyForecast {
   icon?: WeatherIcon | null;
   /** Strongest sustained wind during the day, km/h. */
   windKph?: number | null;
+  /** The forecast for each local hour of the day; absent in forecasts saved before Right now existed. */
+  hours?: HourlyForecast[] | null;
 }
+
+/** The forecast for one local hour (0–23) of a day. */
+export interface HourlyForecast {
+  hour: number;
+  tempC: number;
+  /** Apparent temperature: what it feels like with wind and humidity. */
+  feelsLikeC: number | null;
+}
+
+/** How a Dashboard shows the weather. */
+export type WeatherStyle = 'off' | 'forecast' | 'right-now';
+export const WEATHER_STYLES: WeatherStyle[] = ['off', 'forecast', 'right-now'];
 
 export interface WeatherProvider {
   /** Daily forecasts starting today, with dates in `timeZone`. */
@@ -46,7 +60,11 @@ export interface WeatherRecord {
 export const WEATHER_REFRESH_MINUTES = 60;
 
 /** How the weather reads on a Dashboard. */
-export interface DashboardWeather {
+export type DashboardWeather = ForecastWeather | RightNowWeather;
+
+/** The Forecast Weather Style: the shown day's high and low, conditions, rain and wind. */
+export interface ForecastWeather {
+  style: 'forecast';
   /** e.g. "52°" */
   high: string;
   low: string;
@@ -58,8 +76,29 @@ export interface DashboardWeather {
   wind: string | null;
 }
 
-export function describeWeather(day: DailyForecast, unit: TemperatureUnit): DashboardWeather {
-  const t = (c: number) => `${Math.round(unit === 'fahrenheit' ? (c * 9) / 5 + 32 : c)}°`;
+/** The Right now Weather Style: the temperature at this hour, then the shown day's high. */
+export interface RightNowWeather {
+  style: 'right-now';
+  /** e.g. "41°" */
+  now: string;
+  /** e.g. "34°"; null when it is within 2° of the temperature, so it only shows when it says something. */
+  feelsLike: string | null;
+  /** e.g. "High 52°", or "Tomorrow high 30°" once the Dashboard shows tomorrow. */
+  high: string;
+  /** The shown day's weather, like the high beside it. */
+  icon: WeatherIcon | null;
+  rain: string | null;
+}
+
+/** Feels-like within this many degrees of the temperature isn't worth the room. */
+const FEELS_LIKE_MIN_DIFFERENCE = 2;
+
+const inUnit = (c: number, unit: TemperatureUnit) => Math.round(unit === 'fahrenheit' ? (c * 9) / 5 + 32 : c);
+const degrees = (c: number, unit: TemperatureUnit) => `${inUnit(c, unit)}°`;
+const rainOf = (day: DailyForecast) => (day.precipitationChance == null ? null : `${Math.round(day.precipitationChance)}% rain`);
+
+export function describeWeather(day: DailyForecast, unit: TemperatureUnit): ForecastWeather {
+  const t = (c: number) => degrees(c, unit);
   const wind =
     day.windKph == null
       ? null
@@ -67,12 +106,40 @@ export function describeWeather(day: DailyForecast, unit: TemperatureUnit): Dash
         ? `Wind ${Math.round(day.windKph * 0.621371)} mph`
         : `Wind ${Math.round(day.windKph)} km/h`;
   return {
+    style: 'forecast',
     high: t(day.highC),
     low: t(day.lowC),
     condition: day.condition,
     icon: day.icon ?? null,
-    rain: day.precipitationChance == null ? null : `${Math.round(day.precipitationChance)}% rain`,
+    rain: rainOf(day),
     wind,
+  };
+}
+
+/**
+ * Right now for the shown day, using the forecast for the hour the Dashboard is drawn (`today`, `hour`).
+ * The hourly forecast rather than a provider's "current" reading: the Dashboard is redrawn on every Device
+ * poll but the forecast is fetched at most hourly, so a reading taken at fetch time could be an hour old,
+ * while the hourly forecast moves with the clock at no extra cost. Null when there is no reading for this hour.
+ */
+export function describeRightNow(
+  shown: DailyForecast,
+  today: DailyForecast | undefined,
+  hour: number,
+  unit: TemperatureUnit,
+  tomorrow: boolean,
+): RightNowWeather | null {
+  const reading = today?.hours?.find((h) => h.hour === hour);
+  if (!reading) return null;
+  const now = inUnit(reading.tempC, unit);
+  const feels = reading.feelsLikeC == null ? null : inUnit(reading.feelsLikeC, unit);
+  return {
+    style: 'right-now',
+    now: `${now}°`,
+    feelsLike: feels == null || Math.abs(feels - now) <= FEELS_LIKE_MIN_DIFFERENCE ? null : `${feels}°`,
+    high: `${tomorrow ? 'Tomorrow high' : 'High'} ${degrees(shown.highC, unit)}`,
+    icon: shown.icon ?? null,
+    rain: rainOf(shown),
   };
 }
 

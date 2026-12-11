@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon';
 import type { ProviderEvent } from './calendar-provider';
 import type { Calendar, Dashboard, Household, Member } from './store';
-import { describeWeather, type DailyForecast, type DashboardWeather } from './weather';
+import { describeRightNow, describeWeather, type DailyForecast, type DashboardWeather } from './weather';
 
 export const MAX_EVENTS_PER_GROUP = 6;
 export const MAX_TITLE_LENGTH = 39;
@@ -166,11 +166,17 @@ export function buildDashboard({ household, dashboard, members, calendars, weath
   // "Tomorrow, Thu Dec 10" stays on one line on a portrait Kindle; the full date would wrap.
   const date = tomorrow ? `Tomorrow, ${dayStart.toFormat('ccc LLL d')}` : dayStart.toFormat('cccc, LLLL d');
   const forecast = weather?.find((d) => d.date === dayStart.toISODate());
+  const unit = household.temperatureUnit;
+  const rightNow =
+    forecast && dashboard.weatherStyle === 'right-now'
+      ? describeRightNow(forecast, weather?.find((d) => d.date === nowLocal.toISODate()), nowLocal.hour, unit, tomorrow)
+      : null;
   return {
     dateLabel: date,
     updatedLabel,
     stale,
     groups,
-    weather: forecast ? describeWeather(forecast, household.temperatureUnit) : null,
+    // Right now falls back to the Forecast when there's no reading for this hour, rather than a half-empty corner.
+    weather: dashboard.weatherStyle === 'off' || !forecast ? null : (rightNow ?? describeWeather(forecast, unit)),
   };
 }

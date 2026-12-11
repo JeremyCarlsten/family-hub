@@ -1,5 +1,5 @@
 import type { ProviderEvent } from './calendar-provider';
-import type { DailyForecast, TemperatureUnit, WeatherLocation, WeatherRecord } from './weather';
+import type { DailyForecast, TemperatureUnit, WeatherLocation, WeatherRecord, WeatherStyle } from './weather';
 
 export interface Household {
   id: string;
@@ -49,8 +49,8 @@ export interface Dashboard {
   householdId: string;
   name: string;
   memberIds: string[];
-  /** Show the Household's weather (when it has a place set). */
-  showWeather: boolean;
+  /** How the Household's weather shows (when it has a place set). */
+  weatherStyle: WeatherStyle;
 }
 
 export interface Device {

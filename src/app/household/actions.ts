@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { WEATHER_STYLES, type WeatherStyle } from '@/core/weather';
 import { env } from '@/server/env';
 import { googleCalendarRef } from '@/server/google-calendar';
 import { findPlace } from '@/server/open-meteo';
@@ -146,12 +147,18 @@ export async function disconnectGoogle() {
 
 // Dashboards
 
+/** The Weather Style picked on a Dashboard form; anything unexpected means the default, Forecast. */
+function weatherStyleOf(f: FormData): WeatherStyle {
+  const style = f.get('weatherStyle');
+  return WEATHER_STYLES.find((s) => s === style) ?? 'forecast';
+}
+
 export async function createDashboard(f: FormData) {
   const { hub, householdId } = await requireGuardian();
   await hub.dashboards.create(householdId, {
     name: text(f, 'name'),
     memberIds: f.getAll('memberIds').map(String),
-    showWeather: f.get('showWeather') === 'on',
+    weatherStyle: weatherStyleOf(f),
   });
   done();
 }
@@ -160,7 +167,7 @@ export async function updateDashboard(f: FormData) {
   const { hub, householdId } = await requireGuardian();
   await hub.dashboards.update(householdId, text(f, 'dashboardId'), {
     memberIds: f.getAll('memberIds').map(String),
-    showWeather: f.get('showWeather') === 'on',
+    weatherStyle: weatherStyleOf(f),
   });
   done();
 }

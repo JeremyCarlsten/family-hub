@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProviderEvent } from '@/core/calendar-provider';
 import type { Calendar, Dashboard, Device, Household, Member, Store } from '@/core/store';
-import { sameLocation, type DailyForecast, type TemperatureUnit, type WeatherRecord } from '@/core/weather';
+import { sameLocation, type DailyForecast, type TemperatureUnit, type WeatherRecord, type WeatherStyle } from '@/core/weather';
 
 type Row = Record<string, unknown>;
 
@@ -42,7 +42,7 @@ const toDashboard = (r: Row): Dashboard => ({
   householdId: r.household_id as string,
   name: r.name as string,
   memberIds: r.member_ids as string[],
-  showWeather: r.show_weather as boolean,
+  weatherStyle: r.weather_style as WeatherStyle,
 });
 const toDevice = (r: Row): Device => ({
   id: r.id as string,
@@ -108,7 +108,7 @@ const NAMES: Record<string, string> = {
   orientation: 'orientation',
   grayLevels: 'gray_levels',
   pollIntervalSeconds: 'poll_interval_seconds',
-  showWeather: 'show_weather',
+  weatherStyle: 'weather_style',
   credentialHash: 'credential_hash',
   revoked: 'revoked',
   lastCheckInAt: 'last_check_in_at',

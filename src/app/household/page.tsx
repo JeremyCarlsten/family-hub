@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Device, Household, Member } from '@/core/store';
+import type { WeatherStyle } from '@/core/weather';
 import { nextPollSeconds } from '@/core/polling';
 import { env } from '@/server/env';
 import { googleAccessToken, listGoogleCalendars } from '@/server/google-calendar';
@@ -9,7 +10,7 @@ import * as act from './actions';
 import { AddKindleForm, ReplaceCredentialForm } from './credential-forms';
 import { PendingButton } from './pending-button';
 import { TabBar } from './tab-bar';
-import { AddPanel, Checkbox, colorInput, danger, Field, Hint, input, List, Notice, PanelHeader, Pill, primary, quiet, Row, secondary, Swatch } from './ui';
+import { AddPanel, colorInput, danger, Field, Hint, input, List, Notice, PanelHeader, Pill, primary, quiet, Row, secondary, Swatch } from './ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,20 @@ const TABS = [
   { id: 'devices', label: 'Devices' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
+
+/** A Dashboard's Weather Style, sized to sit in a row of fields. */
+function WeatherStyleChoice({ selected }: { selected: WeatherStyle }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-stone-700">
+      Weather
+      <select name="weatherStyle" defaultValue={selected} className={input}>
+        <option value="forecast">Forecast: high, low and conditions</option>
+        <option value="right-now">Right now: temperature and feels-like</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+  );
+}
 
 function MemberChoices({ members, selected, everyone }: { members: Member[]; selected: string[]; everyone?: boolean }) {
   const chip =
@@ -422,7 +437,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                       <span className="flex items-center gap-2.5">
                         <span className="font-medium text-stone-900">{d.name}</span>
                         <Pill tone="neutral">{shownOn === 0 ? 'Not on a Device' : `On ${shownOn} ${shownOn === 1 ? 'Device' : 'Devices'}`}</Pill>
-                        {!d.showWeather && <Pill tone="neutral">No weather</Pill>}
+                        {d.weatherStyle === 'off' && <Pill tone="neutral">No weather</Pill>}
                       </span>
                       <Link href={`/household/preview/${d.id}`} target="_blank" className={secondary}>
                         Preview
@@ -431,7 +446,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                     <form action={act.updateDashboard} className="flex flex-wrap items-center gap-3">
                       <input type="hidden" name="dashboardId" value={d.id} />
                       <MemberChoices members={members} selected={d.memberIds} />
-                      <Checkbox name="showWeather" label="Show weather" defaultChecked={d.showWeather} />
+                      <WeatherStyleChoice selected={d.weatherStyle} />
                       <button className={secondary}>Save</button>
                     </form>
                     {shownOn === 0 && (
@@ -453,7 +468,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                   <legend className="mb-2 text-[13px] font-medium text-stone-700">Members shown</legend>
                   <MemberChoices members={members} selected={[]} />
                 </fieldset>
-                <Checkbox name="showWeather" label="Show weather" defaultChecked />
+                <WeatherStyleChoice selected="forecast" />
                 <button className={`${primary} self-start`}>Create Dashboard</button>
               </form>
             </AddPanel>

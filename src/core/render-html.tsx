@@ -1,17 +1,24 @@
 import { toStaticHtml } from './static-html';
 import type { DashboardContent } from './dashboard';
-import type { DashboardWeather } from './weather';
+import type { DashboardWeather, ForecastWeather, RightNowWeather } from './weather';
 import { WeatherGlyph } from './weather-icons';
 
 /**
  * The single layout every rendering uses (in two columns on a wide screen). Styles are inline flexbox only, so the same tree
  * renders as plain HTML (no JavaScript, old browsers) and as an image.
  */
-/** Top-right: icon and high/low large, then conditions, chance of rain and wind. */
+/** Top-right, in the Dashboard's Weather Style. */
 function WeatherCorner({ weather }: { weather: DashboardWeather }) {
+  return weather.style === 'right-now' ? <RightNowCorner weather={weather} /> : <ForecastCorner weather={weather} />;
+}
+
+const corner = { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginLeft: 24, flexShrink: 0 } as const;
+
+/** Forecast: icon and high/low large, then conditions, chance of rain and wind. */
+function ForecastCorner({ weather }: { weather: ForecastWeather }) {
   const details = [weather.condition, weather.rain].filter(Boolean).join(' · ');
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', marginLeft: 24, flexShrink: 0 }}>
+    <div style={corner}>
       <div style={{ display: 'flex', alignItems: 'center' }}>
         {weather.icon && <WeatherGlyph icon={weather.icon} size={52} />}
         <div style={{ display: 'flex', alignItems: 'baseline', marginLeft: weather.icon ? 12 : 0 }}>
@@ -21,6 +28,22 @@ function WeatherCorner({ weather }: { weather: DashboardWeather }) {
       </div>
       {details && <div style={{ display: 'flex', fontSize: 22, marginTop: 6 }}>{details}</div>}
       {weather.wind && <div style={{ display: 'flex', fontSize: 22, marginTop: 2 }}>{weather.wind}</div>}
+    </div>
+  );
+}
+
+/** Right now: icon and the temperature large, feels-like beside it, then the day's high and chance of rain. */
+function RightNowCorner({ weather }: { weather: RightNowWeather }) {
+  return (
+    <div style={corner}>
+      <div style={{ display: 'flex', alignItems: 'center' }}>
+        {weather.icon && <WeatherGlyph icon={weather.icon} size={52} />}
+        <div style={{ display: 'flex', alignItems: 'baseline', marginLeft: weather.icon ? 12 : 0 }}>
+          <strong style={{ fontSize: 46, lineHeight: 1 }}>{weather.now}</strong>
+          {weather.feelsLike && <span style={{ fontSize: 24, marginLeft: 10 }}> Feels {weather.feelsLike}</span>}
+        </div>
+      </div>
+      <div style={{ display: 'flex', fontSize: 22, marginTop: 6 }}>{[weather.high, weather.rain].filter(Boolean).join(' · ')}</div>
     </div>
   );
 }

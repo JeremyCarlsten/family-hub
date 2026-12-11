@@ -6,7 +6,7 @@ import { renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
 import type { CalendarMembers, Device, Household, QuietHours, Store } from './store';
-import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider } from './weather';
+import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider, type WeatherStyle } from './weather';
 
 export interface HubDeps {
   store: Store;
@@ -89,7 +89,7 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
     const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
-    const weather = !dashboard.showWeather ? { days: null, refreshing: false } : await weatherFor(household);
+    const weather = dashboard.weatherStyle === 'off' ? { days: null, refreshing: false } : await weatherFor(household);
     const content = buildDashboard({ household, dashboard, members, calendars: withEvents, weather: weather.days, now: clock.now() });
     return { content, household, refreshing: due.length > 0 || weather.refreshing };
   }
@@ -242,10 +242,10 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       },
     },
     dashboards: {
-      create: (householdId: string, d: { name: string; memberIds: string[]; showWeather?: boolean }) =>
-        store.createDashboard({ householdId, name: d.name, memberIds: d.memberIds, showWeather: d.showWeather ?? true }),
+      create: (householdId: string, d: { name: string; memberIds: string[]; weatherStyle?: WeatherStyle }) =>
+        store.createDashboard({ householdId, name: d.name, memberIds: d.memberIds, weatherStyle: d.weatherStyle ?? 'forecast' }),
       list: (householdId: string) => store.listDashboards(householdId),
-      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[]; showWeather?: boolean }) {
+      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[]; weatherStyle?: WeatherStyle }) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
         await store.updateDashboard(dashboardId, patch);
       },

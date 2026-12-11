@@ -38,6 +38,10 @@ _Avoid_: Client, display, screen, kiosk
 A named, configured view of household information that one or more Devices show.
 _Avoid_: Page, view, screen, layout
 
+**Weather Style**:
+A Dashboard's choice of how the weather reads on it: off, Forecast (the shown day's high, low and conditions) or Right now (the temperature and feels-like at this hour, with the shown day's high).
+_Avoid_: Weather layout, weather mode, widget
+
 **Device Action**:
 Something a specific Device is permitted to do on the household's behalf, such as marking a chore done or sending a message; never administrative.
 _Avoid_: Command, permission, write

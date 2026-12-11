@@ -105,15 +105,15 @@ describe('Weather', () => {
   it('leaves weather off a Dashboard whose Guardian turned it off, and fetches none for it', async () => {
     const t = await household();
     const [dashboard] = await t.hub.dashboards.list(t.household.id);
-    await t.hub.dashboards.update(t.household.id, dashboard.id, { showWeather: false });
+    await t.hub.dashboards.update(t.household.id, dashboard.id, { weatherStyle: 'off' });
     const text = await t.viewAfterRefresh();
     expect(text).not.toContain('°');
     expect(t.weather.fetchCount).toBe(0);
   });
 
-  it('shows weather on new Dashboards', async () => {
+  it('shows the Forecast Weather Style on new Dashboards', async () => {
     const t = await household();
-    expect((await t.hub.dashboards.list(t.household.id))[0].showWeather).toBe(true);
+    expect((await t.hub.dashboards.list(t.household.id))[0].weatherStyle).toBe('forecast');
   });
 
   it("never shows one place's forecast for another after the location changes", async () => {
@@ -122,5 +122,66 @@ describe('Weather', () => {
     await t.hub.households.update(t.household.id, { weatherLocation: { name: 'Shelbyville', latitude: 39.4, longitude: -88.8 } });
     t.weather.fail();
     expect(await t.viewAfterRefresh()).not.toContain('Showers');
+  });
+
+  describe('Right now', () => {
+    /** Tuesday's hours, midnight first: 5 °C feeling like 1 °C at 9 AM, warming a degree an hour, feeling 4° colder. */
+    const tuesdayHours = Array.from({ length: 24 }, (_, hour) => ({ hour, tempC: hour - 4, feelsLikeC: hour - 8 }));
+    const withHours = (hours = tuesdayHours): DailyForecast[] => [{ ...forecast[0], hours }, forecast[1]];
+
+    async function rightNow(opts: Parameters<typeof household>[0] = {}, days = withHours()) {
+      const t = await household(opts);
+      t.weather.setForecast(days);
+      const [dashboard] = await t.hub.dashboards.list(t.household.id);
+      await t.hub.dashboards.update(t.household.id, dashboard.id, { weatherStyle: 'right-now' });
+      return t;
+    }
+
+    it("shows the temperature and feels-like at this hour, with the day's high and chance of rain", async () => {
+      const text = await (await rightNow()).viewAfterRefresh();
+      expect(text).toContain('41°'); // 5 °C
+      expect(text).toContain('Feels 34°'); // 1 °C
+      expect(text).toContain('High 52°');
+      expect(text).toContain('60% rain');
+    });
+
+    it('leaves out the low, the conditions and the wind', async () => {
+      const text = await (await rightNow()).viewAfterRefresh();
+      expect(text).not.toContain('/ 38°');
+      expect(text).not.toContain('Showers');
+      expect(text).not.toContain('Wind');
+    });
+
+    it('moves with the clock, without fetching again', async () => {
+      const t = await rightNow();
+      await t.viewAfterRefresh();
+      t.clock.advanceMinutes(55); // 9:55 AM: still the 9 AM reading
+      expect(await t.view()).toContain('41°');
+      t.clock.advanceMinutes(10); // 10:05 AM
+      expect(await t.view()).toContain('43°'); // 6 °C
+      expect(t.weather.fetchCount).toBe(1);
+    });
+
+    it('shows feels-like only when it differs by more than 2°', async () => {
+      const close = tuesdayHours.map((h) => ({ ...h, feelsLikeC: h.tempC - 1 })); // 41° feels 39°
+      const text = await (await rightNow({}, withHours(close))).viewAfterRefresh();
+      expect(text).toContain('41°');
+      expect(text).not.toContain('Feels');
+    });
+
+    it("keeps showing now in the evening, beside tomorrow's high", async () => {
+      const text = await (await rightNow({ at: '2026-12-09T01:30:00Z' })).viewAfterRefresh(); // 7:30 PM Tuesday
+      expect(text).toContain('59°'); // 7 PM: 15 °C
+      expect(text).toContain('Tomorrow high 30°');
+      expect(text).not.toContain('60% rain');
+      expect(text).toContain('10% rain');
+    });
+
+    it('falls back to the Forecast when there is no reading for this hour', async () => {
+      const text = await (await rightNow({}, forecast)).viewAfterRefresh();
+      expect(text).toContain('52° / 38°');
+      expect(text).toContain('Showers');
+      expect(text).not.toContain('High 52°');
+    });
   });
 });

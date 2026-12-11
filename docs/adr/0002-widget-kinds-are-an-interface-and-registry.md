@@ -1,0 +1,5 @@
+# Widget kinds implement an interface and are looked up in a registry, not a class hierarchy
+
+The first idea was inheritance: an abstract Widget base class with a subclass per kind. A stored Widget, though, is plain data (`{ kind, settings, width }`) saved as JSON and read back from Supabase, and Device pictures are drawn by a JSX-to-PNG engine that only accepts plain elements. So a Widget stays data, and each kind (agenda, weather, date, note…) is a definition implementing one `WidgetKind` interface: its label, default settings, a settings check, `load` (gather what it needs for a Household and day) and `render` (draw that for the space it gets). A registry maps a kind's name to its definition; it turns stored rows into behaviour, supplies the builder's palette, rejects unknown kinds and bad settings on save, and makes a new Widget one definition plus one registry entry. An inheritance design would need the same lookup inside `fromJSON`, plus a step to turn rows back into objects, with no shared behaviour to inherit in return.
+
+_Settled in the Dashboard builder design interview, round 1 (2026-12-11)._

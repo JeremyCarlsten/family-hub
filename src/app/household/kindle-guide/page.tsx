@@ -138,7 +138,23 @@ export default async function KindleGuidePage() {
             </ul>
           </li>
           <li>
-            <Path>Settings → Frontlight</Path>: zero.
+            Stop KOReader asking about Wi-Fi. By default it asks before turning Wi-Fi on for each check-in, and again before turning it
+            off, and nobody is there to answer:
+            <ul className="mt-1 flex list-[circle] flex-col gap-1 pl-6">
+              <li>
+                <Path>Settings → Network → Action when Wi-Fi is off</Path>: <strong>Turn on</strong>.
+              </li>
+              <li>
+                <Path>Settings → Network → Action when done with Wi-Fi</Path>: <strong>Leave on</strong> while the Kindle is on USB
+                power, so each check-in doesn&apos;t wait to reconnect. Choose <strong>Turn off</strong> instead if it runs on battery.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <Path>Settings → Frontlight</Path>: zero. Or, to read it in the dark, set the brightness you like and turn on{' '}
+            <Path>Settings → Screen → Automatic dimmer</Path>: the light dims after the idle time you choose, and a tap brings it back.
+            That first tap only wakes the light; tap again to fetch a new screen. Check-ins don&apos;t count as activity, so the light
+            stays dim between them.
           </li>
           <li>
             Keep the screen clean of ghosting:
@@ -194,6 +210,10 @@ export default async function KindleGuidePage() {
             <strong>&ldquo;Sleeping&rdquo; on the screen:</strong> the Kindle went to sleep and stopped checking in. Press the power
             button to wake it; the plugin fetches a new screen when it wakes. Then check both sleep settings in step 7, and remember
             Keep alive needs Stay alive again after every restart.
+          </li>
+          <li>
+            <strong>The Kindle keeps asking to turn Wi-Fi on or off:</strong> set the two Network actions in step 7, so it turns Wi-Fi
+            on by itself and doesn&apos;t ask when it&apos;s done.
           </li>
           <li>
             <strong>Anything else:</strong> the plugin writes errors to <code>koreader/crash.log</code> on the Kindle&apos;s drive.

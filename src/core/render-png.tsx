@@ -11,19 +11,19 @@ export interface ImageSpec {
   grayLevels: number;
 }
 
-/**
- * Render a Dashboard as a grayscale PNG for e-ink: laid out at the orientation it is viewed in,
- * dithered to the screen's gray levels, and rotated back to the screen's physical pixel order.
- */
-/** The size the picture is laid out at: the screen as it is viewed, turned for landscape. */
-export function layoutSize(spec: ImageSpec): { width: number; height: number; wide: boolean } {
+/** The size the picture is drawn at: the Device as it is viewed, turned for landscape. */
+export function viewedSize(spec: ImageSpec): { width: number; height: number; wide: boolean } {
   const [width, height] = spec.orientation === 'landscape' ? [spec.height, spec.width] : [spec.width, spec.height];
   return { width, height, wide: width > height };
 }
 
+/**
+ * Render a Dashboard as a grayscale PNG for e-ink: laid out at the orientation it is viewed in,
+ * dithered to the screen's gray levels, and rotated back to the screen's physical pixel order.
+ */
 export async function renderDashboardPng(content: DashboardContent, spec: ImageSpec): Promise<Buffer> {
   const landscape = spec.orientation === 'landscape';
-  const { width: layoutW, height: layoutH, wide } = layoutSize(spec);
+  const { width: layoutW, height: layoutH, wide } = viewedSize(spec);
   const response = new ImageResponse(<DashboardView content={content} wide={wide} />, { width: layoutW, height: layoutH });
   const color = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
 

@@ -40,7 +40,8 @@ function balance(pieces: Piece[]): [Piece[], Piece[]] {
   let left = 0;
   for (let i = 0; i <= pieces.length; i++) {
     const taller = Math.max(left, total - left);
-    if (taller < bestTaller) [best, bestTaller] = [i, taller];
+    // On a tie the later split wins, so the left column is the taller one.
+    if (taller <= bestTaller) [best, bestTaller] = [i, taller];
     left += heights[i] ?? 0;
   }
   return [pieces.slice(0, best), pieces.slice(best)];
@@ -72,19 +73,24 @@ function PieceView({ piece, ctx }: { piece: Piece; ctx: RenderContext }) {
 }
 
 /**
- * Every rendering walks the Dashboard's Widgets in order (ADR 0001). A tall screen stacks them, two
- * half-width Widgets in a row side by side; a wide one fills down the left column, then the right, with
+ * Every rendering walks the Dashboard's Widgets in order (ADR 0001). A tall Device stacks them, two
+ * half-width Widgets in a row side by side; a wide one (after a Date at the top) fills down the left column, then the right, with
  * the columns balanced and half-width ignored. Styles are inline flexbox only, so the same tree renders
  * as plain HTML (no JavaScript, old browsers) and as an image.
  */
 export function DashboardView({ content, wide = false }: { content: DashboardContent; wide?: boolean }) {
   const ctx: RenderContext = { updatedLabel: content.updatedLabel, stale: content.stale };
   const pieces = piecesOf(content.widgets, !wide);
+  // A Date at the top spans both columns on a wide Device, as it always has: half as wide, a long date would wrap.
+  const top = wide && pieces[0]?.widgets[0].kind === 'date' ? pieces.slice(0, 1) : [];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: 28, width: '100%', height: '100%', overflow: 'hidden' }}>
+      {top.map((piece) => (
+        <PieceView key="top" piece={piece} ctx={ctx} />
+      ))}
       {wide ? (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          {balance(pieces).map((column, i) => (
+          {balance(pieces.slice(top.length)).map((column, i) => (
             <div key={i} data-place="column" style={{ display: 'flex', flexDirection: 'column', width: '48%' }}>
               {column.map((piece, j) => (
                 <PieceView key={j} piece={piece} ctx={ctx} />

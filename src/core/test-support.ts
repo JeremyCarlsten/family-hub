@@ -136,7 +136,7 @@ export const converted = (memberIds: string[], weatherStyle: WeatherStyle | null
 ];
 
 /**
- * Where each heading (the date line and each day's name) sits in a rendering's layout: the chain of
+ * Where each heading (the date line and each day's name) sits in a rendering: the chain of
  * `data-place` containers around it, numbered in order, e.g. ['column 1'] or ['pair 0', 'half 1'].
  */
 export function placesOf(html: string): { heading: string; place: string[] }[] {

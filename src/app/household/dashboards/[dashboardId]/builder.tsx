@@ -28,7 +28,6 @@ function labelOf(w: Widget, palette: PaletteEntry[]) {
   return w.kind === 'member-day' ? "A removed Member's day" : w.kind;
 }
 
-/** The row's key setting, so it reads at a glance without opening it. */
 /** One setting's options as a row of buttons, the chosen one pressed. */
 function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
@@ -54,8 +53,11 @@ const WIDTHS = [
   { id: 'half', label: 'Half' },
 ] as const;
 
+const weatherStyleOf = (w: Widget) => WEATHER_STYLES.find((style) => style === w.settings.weatherStyle) ?? 'forecast';
+
+/** The row's key setting, so it reads at a glance without opening it. */
 function keySettingOf(w: Widget) {
-  if (w.kind === 'weather') return WEATHER_STYLE_LABELS[WEATHER_STYLES.find((s) => s === w.settings.weatherStyle) ?? 'forecast'];
+  if (w.kind === 'weather') return WEATHER_STYLE_LABELS[weatherStyleOf(w)];
   return null;
 }
 
@@ -277,7 +279,7 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
                         <Choice
                           label="Weather Style"
                           options={WEATHER_STYLES.map((id) => ({ id, label: WEATHER_STYLE_LABELS[id] }))}
-                          value={WEATHER_STYLES.find((st) => st === w.settings.weatherStyle) ?? 'forecast'}
+                          value={weatherStyleOf(w)}
                           onChange={(weatherStyle) => update(w.id, { weatherStyle })}
                         />
                       )}

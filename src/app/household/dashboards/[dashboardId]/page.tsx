@@ -15,11 +15,11 @@ export default async function DashboardBuilderPage({ params }: { params: Promise
     if (err instanceof NotFoundError) notFound();
     throw err;
   });
-  const palette = await hub.dashboards.palette(householdId);
+  const [palette, household] = await Promise.all([hub.dashboards.palette(householdId), hub.households.get(householdId)]);
 
   return (
     <div className="min-h-dvh">
-      <Builder dashboardId={dashboard.id} name={dashboard.name} saved={dashboard.widgets} palette={palette} />
+      <Builder dashboardId={dashboard.id} name={dashboard.name} saved={dashboard.widgets} palette={palette} hasWeatherPlace={Boolean(household?.weatherLocation)} />
     </div>
   );
 }

@@ -28,18 +28,25 @@ async function household(eventsEach: number) {
     const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets });
     const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, orientation: 'portrait', ...device });
     const { html_url } = (await (await t.hub.handle(new Request('https://hub.test/api/display', { headers: { 'Access-Token': credential } }))).json()) as { html_url: string };
-    const lines = visibleText(await (await t.hub.handle(new Request(html_url))).text()).split("\n");
+    const lines = visibleText(await (await t.hub.handle(new Request(html_url))).text()).split('\n');
     return {
       lines,
-      days: NAMES.map((name) => ({
-        name,
-        heading: lines.includes(name),
-        events: lines.filter((l) => l.includes(`${name} thing`)).length,
-        more: Number(lines[lines.indexOf(name) + 1 + lines.filter((l) => l.includes(`${name} thing`)).length]?.match(/^\+(\d+) more$/)?.[1] ?? 0),
-      })),
+      days: NAMES.map((name) => {
+        // The day's lines run from its heading to the next heading.
+        const start = lines.indexOf(name);
+        const end = lines.findIndex((l, i) => i > start && NAMES.includes(l));
+        const own = lines.slice(start + 1, end < 0 ? undefined : end);
+        const more = own.map((l) => l.match(/^\+(\d+) more$/)).find(Boolean);
+        return { name, heading: start >= 0, events: own.filter((l) => l.includes(`${name} thing`)).length, more: more ? Number(more[1]) : 0 };
+      }),
     };
   };
-  return { shown };
+  /** The builder's preview of the same Widgets at this size, read the same way. */
+  const previewed = async (size: { width: number; height: number }) => {
+    const dashboard = await t.hub.dashboards.create(household.id, { name: 'Preview', widgets: [widget.date()] });
+    return visibleText(await t.hub.dashboards.previewHtml(household.id, dashboard.id, { widgets, ...size })).split('\n');
+  };
+  return { shown, previewed };
 }
 
 describe('Fitting a busy day', () => {
@@ -61,7 +68,7 @@ describe('Fitting a busy day', () => {
 
   it('still stops at six Events a day', async () => {
     const t = await household(8);
-    // A screen tall enough for everything.
+    // A Device tall enough for everything.
     expect((await t.shown({ width: 758, height: 4000 })).days.map((d) => [d.events, d.more])).toEqual(NAMES.map(() => [6, 2]));
   });
 
@@ -74,10 +81,28 @@ describe('Fitting a busy day', () => {
     for (const d of (await shown({ width: 600, height: 800 })).days) expect(d.events + d.more).toBe(6);
   });
 
+  it('fits a landscape Device to its own size, two columns holding more Events than one long one here', async () => {
+    const { shown } = await household(9);
+    const portrait = await shown({ width: 758, height: 1024 });
+    const landscape = await shown({ width: 758, height: 1024, orientation: 'landscape' });
+    for (const day of landscape.days) {
+      expect(day.heading).toBe(true);
+      expect(day.events + day.more).toBe(9);
+    }
+    const total = (days: { events: number }[]) => days.reduce((n, d) => n + d.events, 0);
+    expect(total(landscape.days)).toBeGreaterThan(total(portrait.days));
+  });
+
+  it('shows the builder the same fitted result a Device gets', async () => {
+    const { shown, previewed } = await household(9);
+    const device = (await shown({ width: 758, height: 1024 })).lines;
+    expect(await previewed({ width: 758, height: 1024 })).toEqual(device);
+  });
+
   it('says "+N more" rather than "Nothing scheduled" when a day gives up every Event', async () => {
     const { shown } = await household(9);
-    const { lines } = await shown({ width: 758, height: 420 });
-    for (const name of NAMES) expect(lines).toContain(name);
+    const { lines, days } = await shown({ width: 400, height: 420 });
+    expect(days.map((d) => [d.heading, d.events, d.more])).toEqual(NAMES.map(() => [true, 0, 9]));
     expect(lines).not.toContain('Nothing scheduled');
   });
 });

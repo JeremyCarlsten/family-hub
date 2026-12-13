@@ -66,20 +66,35 @@ function arrange(widgets: LoadedWidget[], wide: boolean) {
   return { top, columns, height: sum(top) + Math.max(...columns.map(sum)) };
 }
 
+const shrunk = (w: LoadedWidget): LoadedWidget | null => {
+  const smaller = kindOf(w.kind)?.shrink?.(w.data as never);
+  return smaller == null ? null : { ...w, data: smaller };
+};
+
 /**
- * Every Widget stays visible (ADR 0003): while the Widgets are taller than the room, the Widget showing the
- * most gives up a little (a day Widget, its last Event), until they fit or nothing more can give.
+ * Every Widget stays visible (ADR 0003): while the Widgets are taller than the room, one gives up a little
+ * (a day Widget, its last Event), until they fit or nothing more can give. The one that gives up is the
+ * one whose loss shortens the drawing most (the busiest day in the tallest column), the taller first on a
+ * tie; when no single loss helps yet (two equal halves side by side), the tallest gives up.
+ *
+ * Heights are each kind's estimate, measured from the PNG engine's drawing. A Device drawing the HTML in
+ * other fonts may differ a little; the PNG is what Kindles show.
  */
 function fit(widgets: LoadedWidget[], room: Room): LoadedWidget[] {
   let fitted = widgets;
   const available = room.height - 2 * PADDING;
-  while (arrange(fitted, room.wide).height > available) {
-    const candidates = fitted
-      .map((w, i) => ({ i, smaller: kindOf(w.kind)?.shrink?.(w.data as never) as unknown, height: heightOf(w) }))
-      .filter((c) => c.smaller !== null && c.smaller !== undefined);
-    if (!candidates.length) break;
-    const tallest = candidates.reduce((a, b) => (b.height > a.height ? b : a));
-    fitted = fitted.map((w, i) => (i === tallest.i ? { ...w, data: tallest.smaller } : w));
+  let height = arrange(fitted, room.wide).height;
+  while (height > available) {
+    const options = fitted
+      .map((w, i) => ({ i, smaller: shrunk(w), before: heightOf(w) }))
+      .flatMap(({ i, smaller, before }) => {
+        if (!smaller) return [];
+        const next = fitted.map((x, j) => (j === i ? smaller : x));
+        return [{ next, height: arrange(next, room.wide).height, before }];
+      });
+    if (!options.length) break;
+    const best = options.reduce((a, b) => (b.height < a.height || (b.height === a.height && b.before > a.before) ? b : a));
+    [fitted, height] = [best.next, best.height];
   }
   return fitted;
 }

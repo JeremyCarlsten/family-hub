@@ -14,7 +14,7 @@ async function setup(widgets?: (samId: string) => WidgetInput[]) {
   ]);
   await t.hub.calendars.connect(household.id, { providerRef: 'gcal:sam', name: 'Sam', memberIds: [sam.id] });
   const view = async () => (await pollDashboardHtml(t.hub, credential)).text;
-  return { ...t, credential, view };
+  return { ...t, household, credential, view };
 }
 
 describe('Freshness', () => {
@@ -100,7 +100,7 @@ describe('The out-of-date warning', () => {
   };
   const withoutDate = (samId: string) => [widget.memberDay(samId)];
   const withDate = (samId: string) => [widget.date(), widget.memberDay(samId)];
-  const count = (text: string, s: string) => text.split(s).length - 1;
+  const count = (text: string, phrase: string) => text.split(phrase).length - 1;
 
   it('draws no date line on a Dashboard without a Date Widget', async () => {
     const t = await setup(withoutDate);
@@ -123,6 +123,28 @@ describe('The out-of-date warning', () => {
     expect(count(text, 'May be out of date')).toBe(1);
     expect(text).toContain('Updated 9:00 AM');
     expect(text).not.toContain('Tuesday, December 8');
+  });
+
+  it('makes room for the warning, so a busy day gives up an Event rather than run off the bottom', async () => {
+    const t = await setup(withoutDate);
+    t.calendars.setEvents(
+      'gcal:sam',
+      Array.from({ length: 6 }, (_, i) => ({ id: `e${i}`, title: `Thing ${i + 1}`, start: { dateTime: `2026-12-08T${10 + i}:00:00-06:00` }, end: { dateTime: `2026-12-08T${10 + i}:30:00-06:00` } })),
+    );
+    // Sync the six Events, then let the Calendar fail until the data is stale.
+    t.clock.advanceMinutes(16);
+    await poll(t.hub, t.credential);
+    await t.settle();
+    // Tall enough for a day of six Events, but not for six and the warning.
+    const dashboardId = (await t.hub.dashboards.list(t.household.id))[0].id;
+    const small = await t.hub.devices.create(t.household.id, { dashboardId, width: 300, height: 414, orientation: 'portrait' });
+    const things = async () => (await pollDashboardHtml(t.hub, small.credential)).text.split('\n').filter((l) => l.includes('Thing'));
+    expect(await things()).toHaveLength(6);
+    await goStale(t);
+    const text = (await pollDashboardHtml(t.hub, small.credential)).text;
+    expect(text).toContain('May be out of date');
+    expect(text.split('\n').filter((l) => l.includes('Thing'))).toHaveLength(5);
+    expect(text).toContain('+1 more');
   });
 
   it('warns once, under the date, when the Dashboard has a Date Widget', async () => {

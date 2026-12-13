@@ -1,7 +1,7 @@
 import { cloneElement } from 'react';
 import { toStaticHtml } from './static-html';
 import type { DashboardContent, LoadedWidget } from './dashboard';
-import { FRESHNESS_HEIGHT, FreshnessLine } from './widgets/date';
+import { FRESHNESS_HEIGHT, FreshnessLine } from './freshness-line';
 import { kindOf } from './widgets/registry';
 import type { RenderContext } from './widgets/widget';
 

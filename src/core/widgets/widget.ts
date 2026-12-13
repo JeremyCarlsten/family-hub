@@ -77,6 +77,8 @@ export interface WidgetKind<S extends Record<string, unknown>, D> {
   load(settings: S, ctx: LoadContext): Promise<D | null>;
   /** Roughly how tall its drawing is, in pixels, so the layout can balance columns (ADR 0003). */
   height(data: D): number;
+  /** The same data giving up a little content to take less room, or null when it can't (ADR 0003). */
+  shrink?(data: D): D | null;
   render(data: D, ctx: RenderContext): ReactElement;
 }
 

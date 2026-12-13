@@ -24,7 +24,7 @@ export function viewedSize(spec: ImageSpec): { width: number; height: number; wi
 export async function renderDashboardPng(content: DashboardContent, spec: ImageSpec): Promise<Buffer> {
   const landscape = spec.orientation === 'landscape';
   const { width: layoutW, height: layoutH, wide } = viewedSize(spec);
-  const response = new ImageResponse(<DashboardView content={content} wide={wide} />, { width: layoutW, height: layoutH });
+  const response = new ImageResponse(<DashboardView content={content} room={{ wide, height: layoutH }} />, { width: layoutW, height: layoutH });
   const color = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
 
   const gray = ditherToGray(color, spec.grayLevels);

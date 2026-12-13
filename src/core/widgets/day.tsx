@@ -1,15 +1,19 @@
 import { toGroup, type DashboardGroup } from '../agenda';
 import { InvalidWidgetError, settingsObject, type WidgetKind } from './widget';
 
-/** The heading, then a line per Event (or "Nothing scheduled"), then "+N more". */
-const dayHeight = (g: DashboardGroup) => 67 + Math.max(g.events.length, 1) * 39 + (g.moreCount > 0 ? 35 : 0);
+/** The heading, then a line per Event (or "Nothing scheduled"), then "+N more"; measured from the drawn picture. */
+const dayHeight = (g: DashboardGroup) => 72 + (g.events.length || (g.moreCount ? 0 : 1)) * 42 + (g.moreCount > 0 ? 36 : 0);
+
+/** One Event fewer, counted in "+N more". */
+const dayShrink = (g: DashboardGroup): DashboardGroup | null =>
+  g.events.length ? { ...g, events: g.events.slice(0, -1), moreCount: g.moreCount + 1 } : null;
 
 /** One day's agenda under its heading. */
 function DayAgenda({ group }: { group: DashboardGroup }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', marginTop: 22, flexShrink: 0, width: '100%' }}>
       <h2 style={{ fontSize: 32, margin: 0, borderBottom: '3px solid #000', paddingBottom: 4 }}>{group.label}</h2>
-      {group.events.length === 0 ? (
+      {group.events.length === 0 && group.moreCount === 0 ? (
         <div style={{ display: 'flex', fontSize: 26, marginTop: 8, fontStyle: 'italic' }}>Nothing scheduled</div>
       ) : (
         group.events.map((event, i) => (
@@ -41,6 +45,7 @@ export const memberDay: WidgetKind<{ memberId: string }, DashboardGroup> = {
     return toGroup(member.displayName, member.color, await ctx.occurrencesFor(member.id), ctx.day);
   },
   height: dayHeight,
+  shrink: dayShrink,
   render: (group) => <DayAgenda group={group} />,
 };
 
@@ -57,5 +62,6 @@ export const everyoneDay: WidgetKind<Record<string, never>, DashboardGroup> = {
     return occurrences.length ? toGroup('Everyone', null, occurrences, ctx.day) : null;
   },
   height: dayHeight,
+  shrink: dayShrink,
   render: (group) => <DayAgenda group={group} />,
 };

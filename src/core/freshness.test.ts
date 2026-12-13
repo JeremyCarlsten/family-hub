@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll, pollDashboardHtml, converted } from './test-support';
+import { createTestHub, poll, pollDashboardHtml, converted, widget } from './test-support';
+import type { WidgetInput } from './widgets/widget';
 
 // Clock starts at 2026-12-08 15:00 UTC = 9:00 AM in America/Chicago.
-async function setup() {
+async function setup(widgets?: (samId: string) => WidgetInput[]) {
   const t = createTestHub();
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago', staleAfterMinutes: 120 });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: widgets ? widgets(sam.id) : converted([sam.id]) });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
   t.calendars.setEvents('gcal:sam', [
     { id: 'a', title: 'Piano lesson', start: { dateTime: '2026-12-08T16:00:00-06:00' }, end: { dateTime: '2026-12-08T16:45:00-06:00' } },
@@ -86,5 +87,49 @@ describe('Freshness', () => {
     await poll(t.hub, t.credential);
     await t.settle();
     expect(t.calendars.fetchCount).toBe(afterFirstRetry + 1);
+  });
+});
+
+describe('The out-of-date warning', () => {
+  /** Let Sam's Calendar fail until its data is older than the two-hour threshold. */
+  const goStale = async (t: Awaited<ReturnType<typeof setup>>) => {
+    t.calendars.fail('gcal:sam');
+    t.clock.advanceMinutes(121);
+    await poll(t.hub, t.credential);
+    await t.settle();
+  };
+  const withoutDate = (samId: string) => [widget.memberDay(samId)];
+  const withDate = (samId: string) => [widget.date(), widget.memberDay(samId)];
+  const count = (text: string, s: string) => text.split(s).length - 1;
+
+  it('draws no date line on a Dashboard without a Date Widget', async () => {
+    const t = await setup(withoutDate);
+    const text = await t.view();
+    expect(text).toContain('Piano lesson');
+    expect(text).not.toContain('Tuesday, December 8');
+  });
+
+  it('shows no warning while the data is fresh, with or without the Date', async () => {
+    for (const widgets of [withoutDate, withDate]) {
+      const t = await setup(widgets);
+      expect(await t.view()).not.toContain('May be out of date');
+    }
+  });
+
+  it('still warns, with when it was updated, on a Dashboard without a Date Widget', async () => {
+    const t = await setup(withoutDate);
+    await goStale(t);
+    const text = await t.view();
+    expect(count(text, 'May be out of date')).toBe(1);
+    expect(text).toContain('Updated 9:00 AM');
+    expect(text).not.toContain('Tuesday, December 8');
+  });
+
+  it('warns once, under the date, when the Dashboard has a Date Widget', async () => {
+    const t = await setup(withDate);
+    await goStale(t);
+    const text = await t.view();
+    expect(count(text, 'May be out of date')).toBe(1);
+    expect(count(text, 'Updated 9:00 AM')).toBe(1);
   });
 });

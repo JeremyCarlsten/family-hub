@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { NotFoundError } from '@/core/hub';
 import { requireGuardian } from '@/server/session';
 import { Builder } from './builder';
 
@@ -8,8 +9,12 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardBuilderPage({ params }: { params: Promise<{ dashboardId: string }> }) {
   const { hub, householdId } = await requireGuardian();
   const { dashboardId } = await params;
-  const dashboard = await hub.dashboards.get(householdId, dashboardId).catch(() => null);
-  if (!dashboard) notFound();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dashboardId)) notFound();
+  // Another Household's Dashboard is simply not found; anything else is a real error.
+  const dashboard = await hub.dashboards.get(householdId, dashboardId).catch((err) => {
+    if (err instanceof NotFoundError) notFound();
+    throw err;
+  });
   const palette = await hub.dashboards.palette(householdId);
 
   return (

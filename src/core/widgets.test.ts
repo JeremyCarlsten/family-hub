@@ -98,7 +98,7 @@ describe('the Dashboard builder', () => {
     expect(await t.view(credential)).toBe(before);
   });
 
-  it('previews as a picture the size of the screen, portrait or landscape', async () => {
+  it('previews as a picture the size of the Device, portrait or landscape', async () => {
     const t = await household();
     const dashboard = await t.hub.dashboards.create(t.household.id, { name: 'Hallway' });
     for (const [width, height] of [[758, 1024], [1024, 758]]) {

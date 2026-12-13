@@ -428,9 +428,10 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                         <Link href={`/household/preview/${d.id}`} target="_blank" className={secondary}>
                           Preview
                         </Link>
-                        <Link href={`/household/dashboards/${d.id}`} className={secondary}>
+                        {/* A full page load, so leaving the builder with unsaved changes (Back included) gets the browser's warning. */}
+                        <a href={`/household/dashboards/${d.id}`} className={secondary}>
                           Edit Widgets
-                        </Link>
+                        </a>
                       </span>
                     </div>
                     {shownOn === 0 && (

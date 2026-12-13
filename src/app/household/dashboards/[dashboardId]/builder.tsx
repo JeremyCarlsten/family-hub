@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
+import { WEATHER_STYLES } from '@/core/weather';
 import type { PaletteEntry, Widget } from '@/core/widgets/widget';
 import { saveDashboardWidgets } from '../../actions';
 import { Notice, primary, quiet } from '../../ui';
@@ -15,10 +16,7 @@ const PREVIEW_SCALE = 0.4;
 /** Kinds planned for later, shown in the palette so Guardians know they're coming. */
 const LATER = ['Chores', 'Meals'];
 
-const WEATHER_STYLES = [
-  { id: 'forecast', label: 'Forecast' },
-  { id: 'right-now', label: 'Right now' },
-] as const;
+const WEATHER_STYLE_LABELS: Record<(typeof WEATHER_STYLES)[number], string> = { forecast: 'Forecast', 'right-now': 'Right now' };
 
 let added = 0;
 /** An id for a Widget added in this browser; ids only need to be unique within the Dashboard. */
@@ -32,7 +30,7 @@ function labelOf(w: Widget, palette: PaletteEntry[]) {
 
 /** The row's key setting, so it reads at a glance without opening it. */
 function keySettingOf(w: Widget) {
-  if (w.kind === 'weather') return WEATHER_STYLES.find((s) => s.id === w.settings.weatherStyle)?.label ?? 'Forecast';
+  if (w.kind === 'weather') return WEATHER_STYLE_LABELS[WEATHER_STYLES.find((s) => s === w.settings.weatherStyle) ?? 'forecast'];
   return null;
 }
 
@@ -41,6 +39,9 @@ function usePreviews(dashboardId: string, widgets: Widget[]) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [state, setState] = useState<'drawing' | 'ready' | 'error'>('drawing');
   const body = JSON.stringify(widgets);
+  // The pictures on show, released when newer ones replace them or the builder closes.
+  const shown = useRef<string[]>([]);
+  useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
   useEffect(() => {
     const controller = new AbortController();
     const created: string[] = [];
@@ -61,9 +62,14 @@ function usePreviews(dashboardId: string, widgets: Widget[]) {
             return [s.id, url] as const;
           }),
         );
+        if (controller.signal.aborted) throw new Error('replaced');
+        shown.current.forEach((u) => URL.revokeObjectURL(u));
+        shown.current = [...created];
         setImages(Object.fromEntries(drawn));
         setState('ready');
       } catch {
+        // A newer edit replaced this run, or it failed: its pictures will never be shown.
+        created.forEach((u) => URL.revokeObjectURL(u));
         if (!controller.signal.aborted) setState('error');
       }
     }, 350);
@@ -72,25 +78,18 @@ function usePreviews(dashboardId: string, widgets: Widget[]) {
       controller.abort();
     };
   }, [dashboardId, body]);
-  // Release each set of pictures once a newer one replaces it.
-  const shown = useRef<string[]>([]);
-  useEffect(() => {
-    const previous = shown.current;
-    shown.current = Object.values(images);
-    previous.forEach((u) => URL.revokeObjectURL(u));
-  }, [images]);
-  useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
   return { images, state };
 }
 
-export function Builder({ dashboardId, name, saved: initial, palette }: { dashboardId: string; name: string; saved: Widget[]; palette: PaletteEntry[] }) {
-  const [widgets, setWidgets] = useState(initial);
-  const [saved, setSaved] = useState(() => JSON.stringify(initial));
+export function Builder({ dashboardId, name, saved, palette }: { dashboardId: string; name: string; saved: Widget[]; palette: PaletteEntry[] }) {
+  const [widgets, setWidgets] = useState(saved);
+  /** The saved list, to tell whether the working copy has changed since. */
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(saved));
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
-  const dirty = JSON.stringify(widgets) !== saved;
+  const dirty = JSON.stringify(widgets) !== savedJson;
   const { images, state } = usePreviews(dashboardId, widgets);
 
   useEffect(() => {
@@ -103,15 +102,20 @@ export function Builder({ dashboardId, name, saved: initial, palette }: { dashbo
   const add = (entry: PaletteEntry, before: string | null = null) => {
     const w: Widget = { id: newId(), kind: entry.kind, settings: entry.settings, width: 'full' };
     setWidgets((ws) => {
-      const i = before ? ws.findIndex((x) => x.id === before) : ws.length;
+      const at = before ? ws.findIndex((x) => x.id === before) : -1;
+      const i = at < 0 ? ws.length : at;
       return [...ws.slice(0, i), w, ...ws.slice(i)];
     });
   };
   const moveBefore = (id: string, before: string | null) =>
     setWidgets((ws) => {
-      const moving = ws.find((x) => x.id === id)!;
+      // Dropped back on itself: nothing moves.
+      if (before === id) return ws;
+      const moving = ws.find((x) => x.id === id);
+      if (!moving) return ws;
       const rest = ws.filter((x) => x.id !== id);
-      const i = before ? rest.findIndex((x) => x.id === before) : rest.length;
+      const at = before ? rest.findIndex((x) => x.id === before) : -1;
+      const i = at < 0 ? rest.length : at;
       return [...rest.slice(0, i), moving, ...rest.slice(i)];
     });
   const moveBy = (id: string, step: -1 | 1) =>
@@ -141,7 +145,7 @@ export function Builder({ dashboardId, name, saved: initial, palette }: { dashbo
       setError(null);
       const result = await saveDashboardWidgets(dashboardId, widgets);
       if ('error' in result) setError(result.error);
-      else setSaved(JSON.stringify(widgets));
+      else setSavedJson(JSON.stringify(widgets));
     });
 
   return (
@@ -242,16 +246,16 @@ export function Builder({ dashboardId, name, saved: initial, palette }: { dashbo
                         <fieldset className="flex flex-wrap items-center gap-2">
                           <legend className="sr-only">Weather Style</legend>
                           <span aria-hidden>Weather Style</span>
-                          {WEATHER_STYLES.map((s) => {
-                            const on = (w.settings.weatherStyle ?? 'forecast') === s.id;
+                          {WEATHER_STYLES.map((style) => {
+                            const on = (w.settings.weatherStyle ?? 'forecast') === style;
                             return (
                               <button
-                                key={s.id}
-                                onClick={() => update(w.id, { weatherStyle: s.id })}
+                                key={style}
+                                onClick={() => update(w.id, { weatherStyle: style })}
                                 aria-pressed={on}
                                 className={`rounded px-2 py-0.5 text-xs ${on ? 'bg-stone-900 text-white' : 'border border-stone-300 bg-white hover:border-stone-500'}`}
                               >
-                                {s.label}
+                                {WEATHER_STYLE_LABELS[style]}
                               </button>
                             );
                           })}

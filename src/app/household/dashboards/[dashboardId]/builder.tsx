@@ -253,6 +253,7 @@ export function Builder({
             {widgets.map((w, i) => {
               const isOpen = open === w.id;
               const keySetting = keySettingOf(w);
+              const needsPlace = w.kind === 'weather' && !hasWeatherPlace;
               return (
                 <li
                   key={w.id}
@@ -275,7 +276,7 @@ export function Builder({
                     >
                       <span className="truncate">{labelOf(w, palette)}</span>
                       {keySetting && <span className="shrink-0 text-xs text-stone-500">· {keySetting}</span>}
-                      {w.kind === 'weather' && !hasWeatherPlace && <span className="shrink-0 text-xs text-amber-800">· No place set</span>}
+                      {needsPlace && <span className="shrink-0 text-xs text-amber-800">· No place set</span>}
                       {w.width === 'half' && (
                         <span className="shrink-0 text-xs text-stone-500" title="Half width">
                           · ½
@@ -289,13 +290,13 @@ export function Builder({
                   </div>
                   {isOpen && (
                     <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2.5 py-2.5 text-[13px] text-stone-700">
-                      {w.kind === 'weather' && !hasWeatherPlace && (
+                      {needsPlace && (
                         <p className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
-                          Kindles leave the weather out until the Household has a place. Set &ldquo;Weather for&rdquo; on the{' '}
+                          Kindles leave the weather out until the Household has a place. Set &ldquo;Weather for&rdquo; in{' '}
                           <a href="/household" className="font-medium underline underline-offset-2">
-                            Household
+                            Settings
                           </a>{' '}
-                          tab.
+                          on the Household tab.
                         </p>
                       )}
                       {w.kind === 'weather' && (

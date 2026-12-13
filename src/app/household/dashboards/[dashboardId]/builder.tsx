@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
 import { WEATHER_STYLES } from '@/core/weather';
+import { MAX_NOTE_LENGTH } from '@/core/widgets/note';
 import type { PaletteEntry, Widget } from '@/core/widgets/widget';
 import { saveDashboardWidgets } from '../../actions';
 import { Notice, primary, quiet } from '../../ui';
@@ -58,6 +59,11 @@ const weatherStyleOf = (w: Widget) => WEATHER_STYLES.find((style) => style === w
 /** The row's key setting, so it reads at a glance without opening it. */
 function keySettingOf(w: Widget) {
   if (w.kind === 'weather') return WEATHER_STYLE_LABELS[weatherStyleOf(w)];
+  if (w.kind === 'note') {
+    const text = String(w.settings.text ?? '').trim();
+    const until = typeof w.settings.showUntil === 'string' && w.settings.showUntil ? ` · until ${w.settings.showUntil}` : '';
+    return (text ? `“${text.length > 24 ? `${text.slice(0, 23)}…` : text}”` : 'No text yet') + until;
+  }
   return null;
 }
 
@@ -65,7 +71,8 @@ function keySettingOf(w: Widget) {
 function usePreviews(dashboardId: string, widgets: Widget[]) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [state, setState] = useState<'drawing' | 'ready' | 'error'>('drawing');
-  const body = JSON.stringify(widgets);
+  // A Note still being written has no text yet: preview the rest rather than fail.
+  const body = JSON.stringify(widgets.filter((w) => w.kind !== 'note' || String(w.settings.text ?? '').trim()));
   // The pictures on show, released when newer ones replace them or the builder closes.
   const shown = useRef<string[]>([]);
   useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
@@ -146,6 +153,8 @@ export function Builder({
       const i = at < 0 ? ws.length : at;
       return [...ws.slice(0, i), w, ...ws.slice(i)];
     });
+    // A Note starts empty, so it opens to be written.
+    if (w.kind === 'note') setOpen(w.id);
   };
   const moveBefore = (id: string, before: string | null) =>
     setWidgets((ws) => {
@@ -274,8 +283,8 @@ export function Builder({
                       aria-expanded={isOpen}
                       className="flex min-w-0 flex-1 items-center gap-1 text-left text-stone-900"
                     >
-                      <span className="truncate">{labelOf(w, palette)}</span>
-                      {keySetting && <span className="shrink-0 text-xs text-stone-500">· {keySetting}</span>}
+                      <span className="max-w-[60%] shrink-0 truncate">{labelOf(w, palette)}</span>
+                      {keySetting && <span className="min-w-0 truncate text-xs text-stone-500">· {keySetting}</span>}
                       {needsPlace && <span className="shrink-0 text-xs text-amber-800">· No place set</span>}
                       {w.width === 'half' && (
                         <span className="shrink-0 text-xs text-stone-500" title="Half width">
@@ -298,6 +307,33 @@ export function Builder({
                           </a>{' '}
                           on the Household tab.
                         </p>
+                      )}
+                      {w.kind === 'note' && (
+                        <div className="flex flex-col gap-2">
+                          <label className="flex flex-col gap-1">
+                            <span>Text</span>
+                            <textarea
+                              value={String(w.settings.text ?? '')}
+                              onChange={(e) => update(w.id, { text: e.target.value })}
+                              maxLength={MAX_NOTE_LENGTH}
+                              rows={2}
+                              className="rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900"
+                            />
+                            <span className="text-xs text-stone-500">
+                              {String(w.settings.text ?? '').length} / {MAX_NOTE_LENGTH}
+                            </span>
+                          </label>
+                          <label className="flex flex-wrap items-center gap-2">
+                            <span className="w-24">Show until</span>
+                            <input
+                              type="date"
+                              value={typeof w.settings.showUntil === 'string' ? w.settings.showUntil : ''}
+                              onChange={(e) => update(w.id, { showUntil: e.target.value || null })}
+                              className="rounded border border-stone-300 bg-white px-2 py-0.5 text-sm text-stone-900"
+                            />
+                            <span className="text-xs text-stone-500">Leave empty to keep showing it. It stays here to use again.</span>
+                          </label>
+                        </div>
                       )}
                       {w.kind === 'weather' && (
                         <Choice

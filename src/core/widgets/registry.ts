@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { date } from './date';
 import { everyoneDay, memberDay } from './day';
+import { note } from './note';
 import { weather } from './weather';
 import type { Member } from '../store';
 import { InvalidWidgetError, type PaletteEntry, type Widget, type WidgetInput, type WidgetKind } from './widget';
@@ -14,6 +15,7 @@ export const REGISTRY = {
   weather,
   'member-day': memberDay,
   'everyone-day': everyoneDay,
+  note,
 };
 
 export type WidgetKindName = keyof typeof REGISTRY;

@@ -1,5 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
+import { checkSession } from '@/server/session-check';
+
+const SESSION_CHECK_TIMEOUT_MS = 3000;
 
 /** Keep Guardians' Supabase sessions fresh on app pages. Device endpoints are excluded. */
 export async function proxy(request: NextRequest) {
@@ -18,7 +22,17 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getUser();
+  const session = await checkSession(() => supabase.auth.getUser(), {
+    timeoutMs: SESSION_CHECK_TIMEOUT_MS,
+    isNetworkError: isAuthRetryableFetchError,
+  });
+  if (session === 'unreachable') {
+    console.error(`Supabase auth unreachable at ${url}. Is it running? (npx supabase start)`);
+    return new NextResponse('Sign-in is unavailable right now: the auth server could not be reached.', {
+      status: 503,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '10' },
+    });
+  }
   return response;
 }
 

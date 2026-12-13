@@ -1,12 +1,14 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { buildDashboard, contributingCalendars } from './dashboard';
+import { buildDashboard } from './dashboard';
 import { renderDashboardHtml } from './render-html';
 import { nextPollSeconds } from './polling';
 import { renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
 import type { CalendarMembers, Device, Household, QuietHours, Store } from './store';
-import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider, type WeatherStyle } from './weather';
+import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider } from './weather';
+import { checkWidgets, memberOf, STARTER_WIDGETS } from './widgets/registry';
+import type { WidgetInput } from './widgets/widget';
 
 export interface HubDeps {
   store: Store;
@@ -77,8 +79,22 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     const dashboard = await store.getDashboard(device.dashboardId);
     const household = await store.getHousehold(device.householdId);
     if (!dashboard || !household || dashboard.householdId !== household.id) return null;
-    const members = await store.listMembers(household.id);
-    const calendars = contributingCalendars(dashboard, await store.listCalendars(household.id));
+
+    // Weather is fetched (and its refresh scheduled) only when a Widget asks for it.
+    let weatherRefreshing = false;
+    const { content, calendars } = await buildDashboard({
+      household,
+      dashboard,
+      members: await store.listMembers(household.id),
+      calendars: await store.listCalendars(household.id),
+      events: (calendarId) => store.listEvents(calendarId),
+      async weather() {
+        const { days, refreshing } = await weatherFor(household);
+        weatherRefreshing = refreshing;
+        return days;
+      },
+      now: clock.now(),
+    });
 
     const refreshBefore = clock.now().getTime() - REFRESH_AFTER_MINUTES * 60_000;
     // A failing Calendar is retried on the same schedule, so it doesn't call the provider on every poll.
@@ -88,10 +104,7 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     });
     if (due.length) defer(() => Promise.all(due.map((c) => syncCalendar(c.id, c.providerRef))));
 
-    const withEvents = await Promise.all(calendars.map(async (calendar) => ({ calendar, events: await store.listEvents(calendar.id) })));
-    const weather = dashboard.weatherStyle === 'off' ? { days: null, refreshing: false } : await weatherFor(household);
-    const content = buildDashboard({ household, dashboard, members, calendars: withEvents, weather: weather.days, now: clock.now() });
-    return { content, household, refreshing: due.length > 0 || weather.refreshing };
+    return { content, household, refreshing: due.length > 0 || weatherRefreshing };
   }
 
   /**
@@ -172,6 +185,16 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     return found;
   }
 
+  /** Check Widgets a Guardian is saving, including that any Member they show is in the Household. */
+  async function checkedWidgets(householdId: string, input: WidgetInput[]) {
+    const widgets = checkWidgets(input);
+    for (const w of widgets) {
+      const memberId = memberOf(w);
+      if (memberId) await owned(householdId, store.getMember(memberId), 'Member');
+    }
+    return widgets;
+  }
+
   function newCredential() {
     const credential = randomBytes(32).toString('base64url');
     return { credential, credentialHash: hashCredential(credential) };
@@ -242,12 +265,18 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       },
     },
     dashboards: {
-      create: (householdId: string, d: { name: string; memberIds: string[]; weatherStyle?: WeatherStyle }) =>
-        store.createDashboard({ householdId, name: d.name, memberIds: d.memberIds, weatherStyle: d.weatherStyle ?? 'forecast' }),
+      /** Create a Dashboard; without Widgets it starts with Date, Weather and Everyone's day. */
+      async create(householdId: string, d: { name: string; widgets?: WidgetInput[] }) {
+        const widgets = await checkedWidgets(householdId, d.widgets ?? STARTER_WIDGETS);
+        return store.createDashboard({ householdId, name: d.name, widgets });
+      },
       list: (householdId: string) => store.listDashboards(householdId),
-      async update(householdId: string, dashboardId: string, patch: { name?: string; memberIds?: string[]; weatherStyle?: WeatherStyle }) {
+      async update(householdId: string, dashboardId: string, patch: { name?: string; widgets?: WidgetInput[] }) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
-        await store.updateDashboard(dashboardId, patch);
+        await store.updateDashboard(dashboardId, {
+          ...(patch.name !== undefined && { name: patch.name }),
+          ...(patch.widgets !== undefined && { widgets: await checkedWidgets(householdId, patch.widgets) }),
+        });
       },
       /** The Dashboard as a Device would show it now, as plain HTML. */
       async previewHtml(householdId: string, dashboardId: string) {

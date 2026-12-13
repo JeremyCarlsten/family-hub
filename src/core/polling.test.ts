@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll } from './test-support';
+import { createTestHub, poll, converted } from './test-support';
 
 type QuietHours = { start: string; end: string } | null;
 
@@ -12,7 +12,7 @@ async function setup(opts: { at: string; quietHours?: QuietHours }) {
     ...(opts.quietHours !== undefined && { quietHours: opts.quietHours }),
   });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential } = await t.hub.devices.create(household.id, {
     dashboardId: dashboard.id,
     width: 758,

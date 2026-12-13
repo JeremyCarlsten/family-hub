@@ -1,7 +1,8 @@
 import { createHub, type Hub } from './hub';
 import { createMemoryStore } from './memory-store';
 import type { CalendarProvider, ProviderEvent } from './calendar-provider';
-import type { DailyForecast, WeatherProvider } from './weather';
+import type { DailyForecast, WeatherProvider, WeatherStyle } from './weather';
+import type { WidgetInput } from './widgets/widget';
 
 /** A calendar provider whose Events the test controls, and which can be told to fail. */
 export class FakeCalendarProvider implements CalendarProvider {
@@ -105,7 +106,7 @@ export async function pollDashboardHtml(hub: Hub, credential: string) {
 export function visibleText(html: string): string {
   return html
     .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/g, '')
-    .replace(/<\/(div|section|li|h1|h2|h3|p|header|footer|ul)>/g, '\n')
+    .replace(/<\/(title|div|section|li|h1|h2|h3|p|header|footer|ul)>/g, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&')
     .replace(/&#x27;|&#39;/g, "'")
@@ -117,3 +118,19 @@ export function visibleText(html: string): string {
     .filter(Boolean)
     .join('\n');
 }
+
+/** Widgets as a Guardian would save them. */
+export const widget = {
+  date: (): WidgetInput => ({ kind: 'date' }),
+  weather: (weatherStyle: WeatherStyle = 'forecast'): WidgetInput => ({ kind: 'weather', settings: { weatherStyle } }),
+  memberDay: (memberId: string): WidgetInput => ({ kind: 'member-day', settings: { memberId } }),
+  everyoneDay: (): WidgetInput => ({ kind: 'everyone-day' }),
+};
+
+/** The Widgets an existing Dashboard converts to: Date, Weather, each chosen Member's day, then Everyone's day. */
+export const converted = (memberIds: string[], weatherStyle: WeatherStyle | null = 'forecast'): WidgetInput[] => [
+  widget.date(),
+  ...(weatherStyle ? [widget.weather(weatherStyle)] : []),
+  ...memberIds.map(widget.memberDay),
+  widget.everyoneDay(),
+];

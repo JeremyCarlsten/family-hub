@@ -1,12 +1,12 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll } from './test-support';
+import { createTestHub, poll, converted } from './test-support';
 
 async function setup(device: { width: number; height: number; orientation: 'portrait' | 'landscape' } = { width: 758, height: 1024, orientation: 'portrait' }) {
   const t = createTestHub();
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago' });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential, device: created } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, ...device });
   t.calendars.setEvents('gcal:sam', [
     { id: 'a', title: 'Piano lesson', start: { dateTime: '2026-12-08T16:00:00-06:00' }, end: { dateTime: '2026-12-08T16:45:00-06:00' } },

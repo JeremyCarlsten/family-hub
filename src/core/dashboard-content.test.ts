@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderEvent } from './calendar-provider';
-import { createTestHub, pollDashboardHtml } from './test-support';
+import { createTestHub, pollDashboardHtml, converted } from './test-support';
 
 // Default clock: 2026-12-08 15:00 UTC = Tuesday 9:00 AM in America/Chicago.
 async function household(startIso?: string) {
@@ -11,7 +11,7 @@ async function household(startIso?: string) {
   const robin = await t.hub.members.add(household.id, { displayName: 'Robin', color: '#993366' });
   const quinn = await t.hub.members.add(household.id, { displayName: 'Quinn', color: '#669933' });
   // Quinn is deliberately not on this Dashboard.
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id, robin.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id, robin.id]) });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
 
   const connect = async (ref: string, memberIds: string[] | 'everyone', events: ProviderEvent[]) => {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll, pollDashboardHtml } from './test-support';
+import { createTestHub, poll, pollDashboardHtml, converted } from './test-support';
 
 // Clock starts at 2026-12-08 15:00 UTC = 9:00 AM in America/Chicago.
 async function setup() {
   const t = createTestHub();
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago', staleAfterMinutes: 120 });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
   t.calendars.setEvents('gcal:sam', [
     { id: 'a', title: 'Piano lesson', start: { dateTime: '2026-12-08T16:00:00-06:00' }, end: { dateTime: '2026-12-08T16:45:00-06:00' } },

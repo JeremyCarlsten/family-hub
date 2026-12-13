@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createHub } from '@/core/hub';
-import { FakeCalendarProvider, FakeWeatherProvider, FixedClock, poll, pollDashboardHtml } from '@/core/test-support';
+import { FakeCalendarProvider, FakeWeatherProvider, FixedClock, poll, pollDashboardHtml, converted } from '@/core/test-support';
 import { createSupabaseStore } from './supabase-store';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -109,7 +109,7 @@ describe.skipIf(!url)('Household isolation (local Supabase)', () => {
         { id: '1', title: `${g === a ? 'A' : 'B'} event`, start: { dateTime: '2026-12-08T16:00:00-06:00' }, end: { dateTime: '2026-12-08T17:00:00-06:00' } },
       ]);
       await g.hub.calendars.connect(g.householdId, { providerRef: 'gcal:x', name: 'x', memberIds: [member.id] });
-      await g.hub.dashboards.create(g.householdId, { name: 'Hall', memberIds: [member.id] });
+      await g.hub.dashboards.create(g.householdId, { name: 'Hall', widgets: converted([member.id]) });
     }
     const [aDashboard] = await a.hub.dashboards.list(a.householdId);
     const { credential } = await a.hub.devices.create(a.householdId, { dashboardId: aDashboard.id, width: 758, height: 1024, orientation: 'portrait' });

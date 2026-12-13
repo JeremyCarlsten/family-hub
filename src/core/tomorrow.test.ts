@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderEvent } from './calendar-provider';
-import { createTestHub, pollDashboardHtml } from './test-support';
+import { createTestHub, pollDashboardHtml, converted } from './test-support';
 
 // America/Chicago is UTC−6 in December. 2026-12-08 is a Tuesday.
 async function household(startIso: string, showTomorrowFrom?: string | null) {
@@ -11,7 +11,7 @@ async function household(startIso: string, showTomorrowFrom?: string | null) {
     ...(showTomorrowFrom !== undefined && { showTomorrowFrom }),
   });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
   const events: ProviderEvent[] = [
     { id: 'a', title: 'Band practice', start: { dateTime: '2026-12-08T20:00:00-06:00' }, end: { dateTime: '2026-12-08T21:00:00-06:00' } },

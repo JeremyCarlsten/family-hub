@@ -36,9 +36,9 @@ export interface HourlyForecast {
   feelsLikeC: number | null;
 }
 
-/** How a Dashboard shows the weather. */
-export type WeatherStyle = 'off' | 'forecast' | 'right-now';
-export const WEATHER_STYLES: WeatherStyle[] = ['off', 'forecast', 'right-now'];
+/** How a weather Widget reads. A Dashboard without weather has no weather Widget. */
+export type WeatherStyle = 'forecast' | 'right-now';
+export const WEATHER_STYLES: WeatherStyle[] = ['forecast', 'right-now'];
 
 export interface WeatherProvider {
   /** Daily forecasts starting today, with dates in `timeZone`. */

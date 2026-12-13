@@ -1,5 +1,6 @@
 import type { ProviderEvent } from './calendar-provider';
-import type { DailyForecast, TemperatureUnit, WeatherLocation, WeatherRecord, WeatherStyle } from './weather';
+import type { DailyForecast, TemperatureUnit, WeatherLocation, WeatherRecord } from './weather';
+import type { Widget } from './widgets/widget';
 
 export interface Household {
   id: string;
@@ -48,9 +49,8 @@ export interface Dashboard {
   id: string;
   householdId: string;
   name: string;
-  memberIds: string[];
-  /** How the Household's weather shows (when it has a place set). */
-  weatherStyle: WeatherStyle;
+  /** What its Devices show, in order (ADR 0001). */
+  widgets: Widget[];
 }
 
 export interface Device {

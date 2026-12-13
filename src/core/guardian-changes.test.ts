@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll, pollDashboardHtml } from './test-support';
+import { createTestHub, poll, pollDashboardHtml, converted } from './test-support';
 
 async function setup() {
   const t = createTestHub();
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: 'America/Chicago' });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
   const robin = await t.hub.members.add(household.id, { displayName: 'Robin', color: '#993366' });
-  const hallway = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
-  const bedroom = await t.hub.dashboards.create(household.id, { name: 'Bedroom', memberIds: [robin.id] });
+  const hallway = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
+  const bedroom = await t.hub.dashboards.create(household.id, { name: 'Bedroom', widgets: converted([robin.id]) });
   const { credential, device } = await t.hub.devices.create(household.id, { dashboardId: hallway.id, width: 758, height: 1024, orientation: 'portrait' });
   t.calendars.setEvents('gcal:kids', [
     { id: 'a', title: 'Swim', start: { dateTime: '2026-12-08T16:00:00-06:00' }, end: { dateTime: '2026-12-08T17:00:00-06:00' } },
@@ -34,7 +34,7 @@ describe('Guardian changes reach the Device', () => {
 
   it("changing a Calendar's Members moves its Events", async () => {
     const t = await setup();
-    await t.hub.dashboards.update(t.household.id, t.hallway.id, { memberIds: [t.sam.id, t.robin.id] });
+    await t.hub.dashboards.update(t.household.id, t.hallway.id, { widgets: converted([t.sam.id, t.robin.id]) });
     await t.hub.calendars.update(t.household.id, t.calendar.id, { memberIds: [t.robin.id] });
     const text = await t.view();
     expect(text).toMatch(/Robin\n4:00 PM – 5:00 PM Swim/);

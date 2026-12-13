@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll, pollDashboardHtml } from './test-support';
+import { createTestHub, poll, pollDashboardHtml, converted, widget } from './test-support';
 import type { DailyForecast } from './weather';
 
 const springfield = { name: 'Springfield', latitude: 39.8, longitude: -89.65 };
@@ -18,7 +18,7 @@ async function household(opts: { at?: string; location?: typeof springfield | nu
     ...(opts.unit && { temperatureUnit: opts.unit }),
   });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential } = await t.hub.devices.create(household.id, { dashboardId: dashboard.id, width: 758, height: 1024, orientation: 'portrait' });
   t.weather.setForecast(forecast);
   const view = async () => (await pollDashboardHtml(t.hub, credential)).text;
@@ -102,18 +102,27 @@ describe('Weather', () => {
     expect(text).toContain('Showers');
   });
 
-  it('leaves weather off a Dashboard whose Guardian turned it off, and fetches none for it', async () => {
+  it('leaves weather off a Dashboard without a weather Widget, and fetches none for it', async () => {
     const t = await household();
     const [dashboard] = await t.hub.dashboards.list(t.household.id);
-    await t.hub.dashboards.update(t.household.id, dashboard.id, { weatherStyle: 'off' });
+    await t.hub.dashboards.update(t.household.id, dashboard.id, { widgets: [widget.date(), widget.everyoneDay()] });
     const text = await t.viewAfterRefresh();
     expect(text).not.toContain('°');
     expect(t.weather.fetchCount).toBe(0);
   });
 
-  it('shows the Forecast Weather Style on new Dashboards', async () => {
+  it('starts a new Dashboard with the date, the weather in the Forecast Weather Style, and Everyone', async () => {
     const t = await household();
-    expect((await t.hub.dashboards.list(t.household.id))[0].weatherStyle).toBe('forecast');
+    t.calendars.setEvents('gcal:family', [
+      { id: 'a', title: 'Family dinner', start: { dateTime: '2026-12-08T18:00:00-06:00' }, end: { dateTime: '2026-12-08T19:00:00-06:00' } },
+    ]);
+    await t.hub.calendars.connect(t.household.id, { providerRef: 'gcal:family', name: 'Family', memberIds: 'everyone' });
+    const kitchen = await t.hub.dashboards.create(t.household.id, { name: 'Kitchen' });
+    const { credential } = await t.hub.devices.create(t.household.id, { dashboardId: kitchen.id, width: 758, height: 1024, orientation: 'portrait' });
+    await poll(t.hub, credential);
+    await t.settle();
+    const text = (await pollDashboardHtml(t.hub, credential)).text;
+    expect(text).toMatch(/^Family Hub\nTuesday, December 8\nUpdated 9:00 AM\n52° \/ 38°\nShowers · 60% rain\nWind 12 mph\nEveryone\n6:00 PM – 7:00 PM Family dinner$/);
   });
 
   it("never shows one place's forecast for another after the location changes", async () => {
@@ -133,7 +142,7 @@ describe('Weather', () => {
       const t = await household(opts);
       t.weather.setForecast(days);
       const [dashboard] = await t.hub.dashboards.list(t.household.id);
-      await t.hub.dashboards.update(t.household.id, dashboard.id, { weatherStyle: 'right-now' });
+      await t.hub.dashboards.update(t.household.id, dashboard.id, { widgets: converted([], 'right-now') });
       return t;
     }
 

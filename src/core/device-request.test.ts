@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHub, poll, pollDashboardHtml } from './test-support';
+import { createTestHub, poll, pollDashboardHtml, converted } from './test-support';
 
 async function householdWithOneKindle(opts: { timeZone?: string } = {}) {
   const t = createTestHub();
   const household = await t.hub.households.create({ name: 'The Testers', timeZone: opts.timeZone ?? 'America/Chicago' });
   const sam = await t.hub.members.add(household.id, { displayName: 'Sam', color: '#336699' });
-  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', memberIds: [sam.id] });
+  const dashboard = await t.hub.dashboards.create(household.id, { name: 'Hallway', widgets: converted([sam.id]) });
   const { credential, device } = await t.hub.devices.create(household.id, {
     dashboardId: dashboard.id,
     width: 758,

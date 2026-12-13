@@ -61,5 +61,6 @@ export const weather: WidgetKind<{ weatherStyle: WeatherStyle }, DashboardWeathe
     // Right now falls back to the Forecast when there's no reading for this hour, rather than a half-empty corner.
     return rightNow ?? describeWeather(forecast, unit);
   },
+  height: (w) => (w.style === 'right-now' ? 80 : 110),
   render: (w) => (w.style === 'right-now' ? <RightNowCorner weather={w} /> : <ForecastCorner weather={w} />),
 };

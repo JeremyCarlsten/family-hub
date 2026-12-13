@@ -58,7 +58,6 @@ export interface RenderContext {
   updatedLabel: string | null;
   /** The data is older than the Household's threshold. */
   stale: boolean;
-  columns: 1 | 2;
 }
 
 /**
@@ -76,6 +75,8 @@ export interface WidgetKind<S extends Record<string, unknown>, D> {
   memberOf?(settings: S): string | null;
   /** Gather what it shows for the shown day; null when it has nothing to show. The result must be JSON. */
   load(settings: S, ctx: LoadContext): Promise<D | null>;
+  /** Roughly how tall its drawing is, in pixels, so the layout can balance columns (ADR 0003). */
+  height(data: D): number;
   render(data: D, ctx: RenderContext): ReactElement;
 }
 

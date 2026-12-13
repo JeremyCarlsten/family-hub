@@ -134,3 +134,41 @@ export const converted = (memberIds: string[], weatherStyle: WeatherStyle | null
   ...memberIds.map(widget.memberDay),
   widget.everyoneDay(),
 ];
+
+/**
+ * Where each heading (the date line and each day's name) sits in a rendering's layout: the chain of
+ * `data-place` containers around it, numbered in order, e.g. ['column 1'] or ['pair 0', 'half 1'].
+ */
+export function placesOf(html: string): { heading: string; place: string[] }[] {
+  const out: { heading: string; place: string[] }[] = [];
+  const stack: { tag: string; place: string | null }[] = [];
+  const counts = new Map<string, number>();
+  let heading: string | null = null;
+  for (const token of html.match(/<[^>]+>|[^<]+/g) ?? []) {
+    const open = token.match(/^<([a-z0-9]+)([^>]*)>$/i);
+    const close = token.match(/^<\/([a-z0-9]+)>$/i);
+    if (open && !open[2].endsWith('/')) {
+      const name = open[2].match(/data-place="([^"]+)"/)?.[1] ?? null;
+      let place: string | null = null;
+      if (name) {
+        // Halves count within their pair, columns and pairs across the page.
+        const parent = stack.filter((s) => s.place).at(-1)?.place ?? '';
+        const key = name === 'half' ? `${parent}/half` : name;
+        const n = counts.get(key) ?? 0;
+        counts.set(key, n + 1);
+        place = `${name} ${n}`;
+      }
+      stack.push({ tag: open[1], place });
+      if (open[1] === 'h1' || open[1] === 'h2') heading = '';
+    } else if (close) {
+      if (close[1] === 'h1' || close[1] === 'h2') {
+        out.push({ heading: heading ?? '', place: stack.map((s) => s.place).filter((p): p is string => p !== null) });
+        heading = null;
+      }
+      stack.pop();
+    } else if (heading !== null && !token.startsWith('<')) {
+      heading += token;
+    }
+  }
+  return out;
+}

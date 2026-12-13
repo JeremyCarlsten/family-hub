@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { date } from './date';
 import { everyoneDay, memberDay } from './day';
 import { weather } from './weather';
-import { InvalidWidgetError, type Widget, type WidgetInput, type WidgetKind } from './widget';
+import type { Member } from '../store';
+import { InvalidWidgetError, type PaletteEntry, type Widget, type WidgetInput, type WidgetKind } from './widget';
 
 /**
  * Every kind of Widget, by the name stored on a Widget (ADR 0002). A new kind is one definition and
@@ -36,6 +37,14 @@ export function checkWidgets(input: unknown): Widget[] {
     if (width !== 'full' && width !== 'half') throw new InvalidWidgetError(`Unknown Widget width: ${String(width)}`);
     if (raw.id !== undefined && (typeof raw.id !== 'string' || !raw.id)) throw new InvalidWidgetError('A Widget id must be text');
     return { id: raw.id ?? randomUUID(), kind: raw.kind!, settings: kind.check(raw.settings), width };
+  });
+}
+
+/** Everything the builder can add for a Household, in the Registry's order. */
+export function palette(members: Member[]): PaletteEntry[] {
+  return Object.entries(REGISTRY).flatMap(([name, k]) => {
+    const kind = k as unknown as AnyKind;
+    return kind.offers?.(members) ?? [{ kind: name, label: kind.label, settings: kind.defaultSettings }];
   });
 }
 

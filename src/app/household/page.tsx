@@ -6,7 +6,6 @@ import { googleAccessToken, listGoogleCalendars } from '@/server/google-calendar
 import { requireGuardian } from '@/server/session';
 import { serviceClient } from '@/server/supabase';
 import * as act from './actions';
-import { choicesOf, type DashboardChoices } from './dashboard-form';
 import { AddKindleForm, ReplaceCredentialForm } from './credential-forms';
 import { PendingButton } from './pending-button';
 import { TabBar } from './tab-bar';
@@ -22,25 +21,6 @@ const TABS = [
   { id: 'devices', label: 'Devices' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
-
-/**
- * A Dashboard's Weather Style, sized to sit in a row of fields.
- * Every `<select defaultValue>` on this page is keyed by its saved value: React resets a form after its
- * action, and a select only takes its first `defaultValue`, so without the key it snaps back to the
- * value it was loaded with and the next Save writes that stale value back.
- */
-function WeatherStyleChoice({ selected }: { selected: DashboardChoices['weather'] }) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-stone-700">
-      Weather
-      <select key={selected} name="weatherStyle" defaultValue={selected} className={input}>
-        <option value="forecast">Forecast: high, low and conditions</option>
-        <option value="right-now">Right now: temperature and feels-like</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
-  );
-}
 
 function MemberChoices({ members, selected, everyone }: { members: Member[]; selected: string[]; everyone?: boolean }) {
   const chip =
@@ -432,10 +412,9 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
 
         {tab === 'dashboards' && (
           <section className="flex flex-col gap-5">
-            <PanelHeader title="Dashboards">A Dashboard is what a screen shows: today&apos;s Events for the Members you choose, plus Events for everyone.</PanelHeader>
+            <PanelHeader title="Dashboards">A Dashboard is what a screen shows: an ordered list of Widgets, such as the date, the weather and each Member&apos;s day.</PanelHeader>
             <List empty="No Dashboards yet. Create one below, then add a Device to show it.">
               {dashboards.map((d) => {
-                const choices = choicesOf(d);
                 const shownOn = activeDevices.filter((dev) => dev.dashboardId === d.id).length;
                 return (
                   <Row key={d.id}>
@@ -443,18 +422,17 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                       <span className="flex items-center gap-2.5">
                         <span className="font-medium text-stone-900">{d.name}</span>
                         <Pill tone="neutral">{shownOn === 0 ? 'Not on a Device' : `On ${shownOn} ${shownOn === 1 ? 'Device' : 'Devices'}`}</Pill>
-                        {choices.weather === 'off' && <Pill tone="neutral">No weather</Pill>}
+                        <Pill tone="neutral">{d.widgets.length === 1 ? '1 Widget' : `${d.widgets.length} Widgets`}</Pill>
                       </span>
-                      <Link href={`/household/preview/${d.id}`} target="_blank" className={secondary}>
-                        Preview
-                      </Link>
+                      <span className="flex items-center gap-2">
+                        <Link href={`/household/preview/${d.id}`} target="_blank" className={secondary}>
+                          Preview
+                        </Link>
+                        <Link href={`/household/dashboards/${d.id}`} className={secondary}>
+                          Edit Widgets
+                        </Link>
+                      </span>
                     </div>
-                    <form action={act.updateDashboard} className="flex flex-wrap items-center gap-3">
-                      <input type="hidden" name="dashboardId" value={d.id} />
-                      <MemberChoices members={members} selected={choices.memberIds} />
-                      <WeatherStyleChoice selected={choices.weather} />
-                      <button className={secondary}>Save</button>
-                    </form>
                     {shownOn === 0 && (
                       <form action={act.removeDashboard} className="-ml-2">
                         <input type="hidden" name="dashboardId" value={d.id} />
@@ -470,11 +448,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                 <Field label="Name" className="sm:max-w-sm">
                   <input name="name" placeholder="e.g. Hallway" required maxLength={60} className={input} />
                 </Field>
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-2 text-[13px] font-medium text-stone-700">Members shown</legend>
-                  <MemberChoices members={members} selected={[]} />
-                </fieldset>
-                <WeatherStyleChoice selected="forecast" />
+                <Hint>It starts with the date, the weather and Everyone&apos;s day. You arrange the rest on its own page.</Hint>
                 <button className={`${primary} self-start`}>Create Dashboard</button>
               </form>
             </AddPanel>

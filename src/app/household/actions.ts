@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { choicesFromForm, widgetsFromChoices } from './dashboard-form';
+import { InvalidWidgetError, type WidgetInput } from '@/core/widgets/widget';
 import { env } from '@/server/env';
 import { googleCalendarRef } from '@/server/google-calendar';
 import { findPlace } from '@/server/open-meteo';
@@ -147,19 +147,24 @@ export async function disconnectGoogle() {
 
 // Dashboards
 
+/** Create a Dashboard with the starter Widgets and open its builder. */
 export async function createDashboard(f: FormData) {
   const { hub, householdId } = await requireGuardian();
-  await hub.dashboards.create(householdId, {
-    name: text(f, 'name'),
-    widgets: widgetsFromChoices(choicesFromForm(f)),
-  });
+  const dashboard = await hub.dashboards.create(householdId, { name: text(f, 'name') });
   done();
+  redirect(`/household/dashboards/${dashboard.id}`);
 }
 
-export async function updateDashboard(f: FormData) {
+/** Save the builder's Widgets; Devices show them from their next check-in. */
+export async function saveDashboardWidgets(dashboardId: string, widgets: WidgetInput[]): Promise<{ ok: true } | { error: string }> {
   const { hub, householdId } = await requireGuardian();
-  await hub.dashboards.update(householdId, text(f, 'dashboardId'), { widgets: widgetsFromChoices(choicesFromForm(f)) });
+  try {
+    await hub.dashboards.update(householdId, dashboardId, { widgets });
+  } catch (err) {
+    return { error: err instanceof InvalidWidgetError ? err.message : 'This Dashboard could not be saved.' };
+  }
   done();
+  return { ok: true };
 }
 
 export async function removeDashboard(f: FormData) {

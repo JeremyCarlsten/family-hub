@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
 import { WEATHER_STYLES } from '@/core/weather';
-import { MAX_NOTE_LENGTH } from '@/core/widgets/note';
+import { MAX_NOTE_LENGTH } from '@/core/widgets/limits';
 import type { PaletteEntry, Widget } from '@/core/widgets/widget';
 import { saveDashboardWidgets } from '../../actions';
 import { Notice, primary, quiet } from '../../ui';
@@ -54,14 +54,21 @@ const WIDTHS = [
   { id: 'half', label: 'Half' },
 ] as const;
 
+/** A Note's settings as the builder edits them: text so far, and its show-until day or ''. */
+const noteOf = (w: Widget) => ({
+  text: typeof w.settings.text === 'string' ? w.settings.text : '',
+  showUntil: typeof w.settings.showUntil === 'string' ? w.settings.showUntil : '',
+});
+
 const weatherStyleOf = (w: Widget) => WEATHER_STYLES.find((style) => style === w.settings.weatherStyle) ?? 'forecast';
 
 /** The row's key setting, so it reads at a glance without opening it. */
 function keySettingOf(w: Widget) {
   if (w.kind === 'weather') return WEATHER_STYLE_LABELS[weatherStyleOf(w)];
   if (w.kind === 'note') {
-    const text = String(w.settings.text ?? '').trim();
-    const until = typeof w.settings.showUntil === 'string' && w.settings.showUntil ? ` · until ${w.settings.showUntil}` : '';
+    const { showUntil } = noteOf(w);
+    const text = noteOf(w).text.trim();
+    const until = showUntil ? ` · until ${showUntil}` : '';
     return (text ? `“${text.length > 24 ? `${text.slice(0, 23)}…` : text}”` : 'No text yet') + until;
   }
   return null;
@@ -72,7 +79,7 @@ function usePreviews(dashboardId: string, widgets: Widget[]) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [state, setState] = useState<'drawing' | 'ready' | 'error'>('drawing');
   // A Note still being written has no text yet: preview the rest rather than fail.
-  const body = JSON.stringify(widgets.filter((w) => w.kind !== 'note' || String(w.settings.text ?? '').trim()));
+  const body = JSON.stringify(widgets.filter((w) => w.kind !== 'note' || noteOf(w).text.trim()));
   // The pictures on show, released when newer ones replace them or the builder closes.
   const shown = useRef<string[]>([]);
   useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
@@ -312,22 +319,23 @@ export function Builder({
                         <div className="flex flex-col gap-2">
                           <label className="flex flex-col gap-1">
                             <span>Text</span>
-                            <textarea
-                              value={String(w.settings.text ?? '')}
+                            {/* One line of input: a Kindle draws a Note as running text, so line breaks would be lost. */}
+                            <input
+                              type="text"
+                              value={noteOf(w).text}
                               onChange={(e) => update(w.id, { text: e.target.value })}
                               maxLength={MAX_NOTE_LENGTH}
-                              rows={2}
                               className="rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900"
                             />
                             <span className="text-xs text-stone-500">
-                              {String(w.settings.text ?? '').length} / {MAX_NOTE_LENGTH}
+                              {noteOf(w).text.length} / {MAX_NOTE_LENGTH}
                             </span>
                           </label>
                           <label className="flex flex-wrap items-center gap-2">
                             <span className="w-24">Show until</span>
                             <input
                               type="date"
-                              value={typeof w.settings.showUntil === 'string' ? w.settings.showUntil : ''}
+                              value={noteOf(w).showUntil}
                               onChange={(e) => update(w.id, { showUntil: e.target.value || null })}
                               className="rounded border border-stone-300 bg-white px-2 py-0.5 text-sm text-stone-900"
                             />

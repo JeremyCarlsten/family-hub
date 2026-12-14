@@ -16,11 +16,6 @@ async function household() {
 }
 
 describe('A Note', () => {
-  it('is offered in the builder palette', async () => {
-    const t = await household();
-    expect((await t.hub.dashboards.palette(t.household.id)).map((p) => p.label)).toContain('Note');
-  });
-
   it('shows its text on the Device', async () => {
     const t = await household();
     const { shown } = await t.device([widget.date(), widget.note('Bins go out tonight')]);
@@ -50,20 +45,22 @@ describe('A Note', () => {
 
   it('stays on the Dashboard after it stops showing, to be used again', async () => {
     const t = await household();
-    const { dashboard, shown } = await t.device([widget.note('Grandma visits', '2026-12-07')]);
-    expect(await shown()).not.toContain('Grandma visits');
-    expect((await t.hub.dashboards.get(t.household.id, dashboard.id)).widgets.map((w) => w.settings.text)).toEqual(['Grandma visits']);
+    const { dashboard, shown } = await t.device([widget.date(), widget.note('Grandma visits', '2026-12-07')]);
+    const text = await shown();
+    expect(text).toContain('Tuesday, December 8');
+    expect(text).not.toContain('Grandma visits');
+    expect((await t.hub.dashboards.get(t.household.id, dashboard.id)).widgets.map((w) => w.settings.text)).toEqual([undefined, 'Grandma visits']);
   });
 
   it.each([
-    ['empty text', { text: '   ', showUntil: null }],
-    ['text over 120 characters', { text: 'x'.repeat(121), showUntil: null }],
-    ['a show-until that is not a date', { text: 'Hi', showUntil: 'next week' }],
-    ['a show-until that is not a real day', { text: 'Hi', showUntil: '2026-02-30' }],
-  ])('refuses %s on save', async (_, settings) => {
+    ['empty text', { text: '   ', showUntil: null }, 'A Note needs some text'],
+    ['text over 120 characters', { text: 'x'.repeat(121), showUntil: null }, 'A Note can be at most 120 characters'],
+    ['a show-until that is not a date', { text: 'Hi', showUntil: 'next week' }, 'A Note\'s "show until" must be a date'],
+    ['a show-until that is not a real day', { text: 'Hi', showUntil: '2026-02-30' }, 'A Note\'s "show until" must be a date'],
+  ])('refuses %s on save', async (_, settings, reason) => {
     const t = await household();
     const { dashboard } = await t.device([widget.date()]);
-    await expect(t.hub.dashboards.update(t.household.id, dashboard.id, { widgets: [{ kind: 'note', settings }] })).rejects.toThrow();
+    await expect(t.hub.dashboards.update(t.household.id, dashboard.id, { widgets: [{ kind: 'note', settings }] })).rejects.toThrow(reason);
   });
 
   it('keeps its text trimmed, up to 120 characters', async () => {

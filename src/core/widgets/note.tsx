@@ -1,15 +1,13 @@
 import { DateTime } from 'luxon';
+import { MAX_NOTE_LENGTH } from './limits';
 import { InvalidWidgetError, settingsObject, type WidgetKind } from './widget';
-
-/** Longer than an Event title (which a day Widget cuts at one line), short enough for three lines on a Kindle. */
-export const MAX_NOTE_LENGTH = 120;
 
 type NoteSettings = { text: string; showUntil: string | null };
 
 /** About how many characters fit on a line of a Note at its size, at half a Kindle's width (the narrowest it draws). */
-const CHARS_PER_LINE = 26;
+const CHARS_PER_LINE = 20;
 
-/** A short message a Guardian wrote, shown until the end of its show-until day in the Household's time zone. */
+/** A few words a Guardian wrote, shown until the end of its show-until day in the Household's time zone. */
 export const note: WidgetKind<NoteSettings, { text: string }> = {
   label: 'Note',
   defaultSettings: { text: '', showUntil: null },
@@ -29,8 +27,9 @@ export const note: WidgetKind<NoteSettings, { text: string }> = {
     if (showUntil && day.now.toISODate()! > showUntil) return null;
     return { text };
   },
-  height: ({ text }) => 22 + 24 + Math.ceil(text.length / CHARS_PER_LINE) * 34,
+  // Margin 22, padding 20 and border 6 around lines of 28px type.
+  height: ({ text }) => 48 + Math.ceil(text.length / CHARS_PER_LINE) * 34,
   render: ({ text }) => (
-    <div style={{ display: 'flex', marginTop: 22, padding: '10px 14px', border: '3px solid #000', fontSize: 28, lineHeight: 1.2, width: '100%' }}>{text}</div>
+    <div style={{ display: 'flex', marginTop: 22, padding: '10px 14px', border: '3px solid #000', fontSize: 28, lineHeight: 1.2, width: '100%', wordBreak: 'break-word' }}>{text}</div>
   ),
 };

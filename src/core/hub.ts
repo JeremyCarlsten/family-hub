@@ -5,9 +5,9 @@ import { nextPollSeconds } from './polling';
 import { renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
-import type { CalendarMembers, Device, Household, QuietHours, Store } from './store';
+import type { CalendarMembers, Dashboard, Device, Household, QuietHours, Store } from './store';
 import { sameLocation, WEATHER_REFRESH_MINUTES, type DailyForecast, type TemperatureUnit, type WeatherLocation, type WeatherProvider } from './weather';
-import { checkWidgets, memberOf, STARTER_WIDGETS } from './widgets/registry';
+import { checkWidgets, memberOf, palette, STARTER_WIDGETS } from './widgets/registry';
 import type { WidgetInput } from './widgets/widget';
 
 export interface HubDeps {
@@ -79,6 +79,11 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     const dashboard = await store.getDashboard(device.dashboardId);
     const household = await store.getHousehold(device.householdId);
     if (!dashboard || !household || dashboard.householdId !== household.id) return null;
+    return contentOf(household, dashboard);
+  }
+
+  /** What a Device shows for a Dashboard now; Calendar and weather refreshes are scheduled when due. */
+  async function contentOf(household: Household, dashboard: Dashboard) {
 
     // Weather is fetched (and its refresh scheduled) only when a Widget asks for it.
     let weatherRefreshing = false;
@@ -195,6 +200,14 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
     return widgets;
   }
 
+  async function previewContent(householdId: string, dashboardId: string, widgets?: WidgetInput[]) {
+    const dashboard = await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
+    const household = await store.getHousehold(householdId);
+    if (!household) throw new NotFoundError('Household');
+    const shown = widgets ? { ...dashboard, widgets: await checkedWidgets(householdId, widgets) } : dashboard;
+    return (await contentOf(household, shown)).content;
+  }
+
   function newCredential() {
     const credential = randomBytes(32).toString('base64url');
     return { credential, credentialHash: hashCredential(credential) };
@@ -278,12 +291,18 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
           ...(patch.widgets !== undefined && { widgets: await checkedWidgets(householdId, patch.widgets) }),
         });
       },
-      /** The Dashboard as a Device would show it now, as plain HTML. */
-      async previewHtml(householdId: string, dashboardId: string) {
-        await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
-        const found = await contentFor({ householdId, dashboardId });
-        if (!found) throw new NotFoundError('Dashboard');
-        return renderDashboardHtml(found.content);
+      get: (householdId: string, dashboardId: string) => owned(householdId, store.getDashboard(dashboardId), 'Dashboard'),
+      /** What the builder can add: each kind of Widget, with one Member's day per Member. */
+      palette: async (householdId: string) => palette(await store.listMembers(householdId)),
+      /** The Dashboard as a Device would show it now, as plain HTML; with `widgets`, as it would show those unsaved. */
+      async previewHtml(householdId: string, dashboardId: string, widgets?: WidgetInput[]) {
+        return renderDashboardHtml(await previewContent(householdId, dashboardId, widgets));
+      },
+      /** The picture a Device of this size would get, upright; with `widgets`, as it would show those unsaved. */
+      async previewPng(householdId: string, dashboardId: string, p: { widgets?: WidgetInput[]; width: number; height: number }) {
+        const content = await previewContent(householdId, dashboardId, p.widgets);
+        const size = (n: number) => (Number.isInteger(n) && n >= 100 && n <= 4000 ? n : 758);
+        return renderDashboardPng(content, { width: size(p.width), height: size(p.height), orientation: 'portrait', grayLevels: 16 });
       },
       async remove(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');

@@ -30,6 +30,7 @@ export const memberDay: WidgetKind<{ memberId: string }, DashboardGroup> = {
     if (typeof memberId !== 'string' || !memberId) throw new InvalidWidgetError("A Member's day needs a Member");
     return { memberId };
   },
+  offers: (members) => members.map((m) => ({ kind: 'member-day', label: `${m.displayName}'s day`, settings: { memberId: m.id } })),
   memberOf: (s) => s.memberId,
   async load({ memberId }, ctx) {
     const member = ctx.members.find((m) => m.id === memberId);

@@ -22,6 +22,13 @@ export interface WidgetInput {
   width?: WidgetWidth;
 }
 
+/** Something the builder's palette offers to add: a kind with the settings it starts with. */
+export interface PaletteEntry {
+  kind: string;
+  label: string;
+  settings: Record<string, unknown>;
+}
+
 /** A Widget that cannot be saved: an unknown kind or settings its kind rejects. */
 export class InvalidWidgetError extends Error {}
 
@@ -63,6 +70,8 @@ export interface WidgetKind<S extends Record<string, unknown>, D> {
   defaultSettings: S;
   /** The settings as this kind keeps them; throws InvalidWidgetError when they make no sense. */
   check(settings: unknown): S;
+  /** How it appears in the builder's palette; by default once, as its label with its default settings. */
+  offers?(members: Member[]): PaletteEntry[];
   /** The Member whose Calendars it shows, if any, so saves can refuse another Household's Member. */
   memberOf?(settings: S): string | null;
   /** Gather what it shows for the shown day; null when it has nothing to show. The result must be JSON. */

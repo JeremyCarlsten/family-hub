@@ -178,7 +178,7 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       const png = await renderDashboardPng(snapshot.content, snapshot.image);
       return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': cacheControl } });
     }
-    return new Response(renderDashboardHtml(snapshot.content, viewedSize(snapshot.image).wide), {
+    return new Response(renderDashboardHtml(snapshot.content, viewedSize(snapshot.image)), {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl },
     });
   }
@@ -306,7 +306,7 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
        */
       async previewHtml(householdId: string, dashboardId: string, p: { widgets?: WidgetInput[]; width?: number; height?: number } = {}) {
         const content = await previewContent(householdId, dashboardId, p.widgets);
-        return renderDashboardHtml(content, viewedSize(previewSpec(p)).wide);
+        return renderDashboardHtml(content, viewedSize(previewSpec(p)));
       },
       /** The picture a Device of this size would get, upright; with `widgets`, as it would show those unsaved. */
       async previewPng(householdId: string, dashboardId: string, p: { widgets?: WidgetInput[]; width: number; height: number }) {

@@ -47,6 +47,58 @@ function balance(pieces: Piece[]): [Piece[], Piece[]] {
   return [pieces.slice(0, best), pieces.slice(best)];
 }
 
+/** The room the Dashboard's Widgets get: the Device as viewed, less the margins. */
+const PADDING = 28;
+export interface Room {
+  wide: boolean;
+  height: number;
+}
+
+/** A Dashboard shown on a tall Device of 758×1024 when nothing else is known. */
+const PORTRAIT: Room = { wide: false, height: 1024 };
+
+function arrange(widgets: LoadedWidget[], wide: boolean) {
+  const pieces = piecesOf(widgets, !wide);
+  // A Date at the top spans both columns on a wide Device, as it always has: half as wide, a long date would wrap.
+  const top = wide && pieces[0]?.widgets[0].kind === 'date' ? pieces.slice(0, 1) : [];
+  const columns = wide ? balance(pieces.slice(top.length)) : [pieces];
+  const sum = (ps: Piece[]) => ps.reduce((n, p) => n + pieceHeight(p), 0);
+  return { top, columns, height: sum(top) + Math.max(...columns.map(sum)) };
+}
+
+const shrunk = (w: LoadedWidget): LoadedWidget | null => {
+  const smaller = kindOf(w.kind)?.shrink?.(w.data as never);
+  return smaller == null ? null : { ...w, data: smaller };
+};
+
+/**
+ * Every Widget stays visible (ADR 0003): while the Widgets are taller than the room, one gives up a little
+ * (a day Widget, its last Event), until they fit or nothing more can give. The one that gives up is the
+ * one whose loss shortens the drawing most (the busiest day in the tallest column), the taller first on a
+ * tie; when no single loss helps yet (two equal halves side by side), the tallest gives up.
+ *
+ * Heights are each kind's estimate, measured from the PNG engine's drawing. A Device drawing the HTML in
+ * other fonts may differ a little; the PNG is what Kindles show.
+ */
+function fit(widgets: LoadedWidget[], room: Room): LoadedWidget[] {
+  let fitted = widgets;
+  const available = room.height - 2 * PADDING;
+  let height = arrange(fitted, room.wide).height;
+  while (height > available) {
+    const options = fitted
+      .map((w, i) => ({ i, smaller: shrunk(w), before: heightOf(w) }))
+      .flatMap(({ i, smaller, before }) => {
+        if (!smaller) return [];
+        const next = fitted.map((x, j) => (j === i ? smaller : x));
+        return [{ next, height: arrange(next, room.wide).height, before }];
+      });
+    if (!options.length) break;
+    const best = options.reduce((a, b) => (b.height < a.height || (b.height === a.height && b.before > a.before) ? b : a));
+    [fitted, height] = [best.next, best.height];
+  }
+  return fitted;
+}
+
 function draw(w: LoadedWidget, ctx: RenderContext, key: number) {
   const kind = kindOf(w.kind);
   // Keyed in place rather than wrapped: the PNG engine lays a wrapper out as a box of its own.
@@ -78,19 +130,18 @@ function PieceView({ piece, ctx }: { piece: Piece; ctx: RenderContext }) {
  * the columns balanced and half-width ignored. Styles are inline flexbox only, so the same tree renders
  * as plain HTML (no JavaScript, old browsers) and as an image.
  */
-export function DashboardView({ content, wide = false }: { content: DashboardContent; wide?: boolean }) {
+export function DashboardView({ content, room = PORTRAIT }: { content: DashboardContent; room?: Room }) {
   const ctx: RenderContext = { updatedLabel: content.updatedLabel, stale: content.stale };
-  const pieces = piecesOf(content.widgets, !wide);
-  // A Date at the top spans both columns on a wide Device, as it always has: half as wide, a long date would wrap.
-  const top = wide && pieces[0]?.widgets[0].kind === 'date' ? pieces.slice(0, 1) : [];
+  const { wide } = room;
+  const { top, columns } = arrange(fit(content.widgets, room), wide);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: 28, width: '100%', height: '100%', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: PADDING, width: '100%', height: '100%', overflow: 'hidden' }}>
       {top.map((piece) => (
         <PieceView key="top" piece={piece} ctx={ctx} />
       ))}
       {wide ? (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          {balance(pieces.slice(top.length)).map((column, i) => (
+          {columns.map((column, i) => (
             <div key={i} data-place="column" style={{ display: 'flex', flexDirection: 'column', width: '48%' }}>
               {column.map((piece, j) => (
                 <PieceView key={j} piece={piece} ctx={ctx} />
@@ -99,13 +150,13 @@ export function DashboardView({ content, wide = false }: { content: DashboardCon
           ))}
         </div>
       ) : (
-        pieces.map((piece, i) => <PieceView key={i} piece={piece} ctx={ctx} />)
+        columns[0].map((piece, i) => <PieceView key={i} piece={piece} ctx={ctx} />)
       )}
     </div>
   );
 }
 
-export function renderDashboardHtml(content: DashboardContent, wide = false): string {
+export function renderDashboardHtml(content: DashboardContent, room: Room = PORTRAIT): string {
   return (
     '<!DOCTYPE html>' +
     toStaticHtml(
@@ -118,7 +169,7 @@ export function renderDashboardHtml(content: DashboardContent, wide = false): st
           <title>Family Hub</title>
         </head>
         <body style={{ margin: 0 }}>
-          <DashboardView content={content} wide={wide} />
+          <DashboardView content={content} room={room} />
         </body>
       </html>,
     )

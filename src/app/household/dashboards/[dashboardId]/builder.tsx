@@ -108,7 +108,20 @@ function usePreviews(dashboardId: string, widgets: Widget[]) {
   return { images, state };
 }
 
-export function Builder({ dashboardId, name, saved, palette }: { dashboardId: string; name: string; saved: Widget[]; palette: PaletteEntry[] }) {
+export function Builder({
+  dashboardId,
+  name,
+  saved,
+  palette,
+  hasWeatherPlace,
+}: {
+  dashboardId: string;
+  name: string;
+  saved: Widget[];
+  palette: PaletteEntry[];
+  /** Without a weather place, Weather stays off the Kindle; its row says where to set one. */
+  hasWeatherPlace: boolean;
+}) {
   const [widgets, setWidgets] = useState(saved);
   /** The saved list, to tell whether the working copy has changed since. */
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(saved));
@@ -240,6 +253,7 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
             {widgets.map((w, i) => {
               const isOpen = open === w.id;
               const keySetting = keySettingOf(w);
+              const needsPlace = w.kind === 'weather' && !hasWeatherPlace;
               return (
                 <li
                   key={w.id}
@@ -262,6 +276,7 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
                     >
                       <span className="truncate">{labelOf(w, palette)}</span>
                       {keySetting && <span className="shrink-0 text-xs text-stone-500">· {keySetting}</span>}
+                      {needsPlace && <span className="shrink-0 text-xs text-amber-800">· No place set</span>}
                       {w.width === 'half' && (
                         <span className="shrink-0 text-xs text-stone-500" title="Half width">
                           · ½
@@ -275,6 +290,15 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
                   </div>
                   {isOpen && (
                     <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2.5 py-2.5 text-[13px] text-stone-700">
+                      {needsPlace && (
+                        <p className="rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+                          Kindles leave the weather out until the Household has a place. Set &ldquo;Weather for&rdquo; in{' '}
+                          <a href="/household" className="font-medium underline underline-offset-2">
+                            Settings
+                          </a>{' '}
+                          on the Household tab.
+                        </p>
+                      )}
                       {w.kind === 'weather' && (
                         <Choice
                           label="Weather Style"

@@ -244,6 +244,11 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       async remove(householdId: string, memberId: string) {
         const member = await owned(householdId, store.getMember(memberId), 'Member');
         if (member.isGuardian) throw new Error("Remove the Guardian's sign-in before removing them");
+        // Their day Widgets go with them, from every Dashboard in the Household; everything else stays.
+        for (const d of await store.listDashboards(householdId)) {
+          const widgets = d.widgets.filter((w) => memberOf(w) !== memberId);
+          if (widgets.length !== d.widgets.length) await store.updateDashboard(d.id, { widgets });
+        }
         await store.removeMember(memberId);
       },
     },

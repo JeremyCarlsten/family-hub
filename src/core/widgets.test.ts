@@ -75,9 +75,9 @@ describe('Dashboards are built from Widgets', () => {
 });
 
 describe('the Dashboard builder', () => {
-  it("offers Date, Weather, one day per Member and Everyone's day in its palette", async () => {
+  it("offers Date, Weather, one day per Member, Everyone's day and Note in its palette", async () => {
     const t = await household();
-    expect((await t.hub.dashboards.palette(t.household.id)).map((p) => p.label)).toEqual(['Date', 'Weather', "Sam's day", "Robin's day", "Everyone's day"]);
+    expect((await t.hub.dashboards.palette(t.household.id)).map((p) => p.label)).toEqual(['Date', 'Weather', "Sam's day", "Robin's day", "Everyone's day", 'Note']);
   });
 
   it('adds what the palette offers as a working Widget', async () => {

@@ -125,6 +125,7 @@ export const widget = {
   weather: (weatherStyle: WeatherStyle = 'forecast'): WidgetInput => ({ kind: 'weather', settings: { weatherStyle } }),
   memberDay: (memberId: string): WidgetInput => ({ kind: 'member-day', settings: { memberId } }),
   everyoneDay: (): WidgetInput => ({ kind: 'everyone-day' }),
+  note: (text: string, showUntil: string | null = null): WidgetInput => ({ kind: 'note', settings: { text, showUntil } }),
 };
 
 /** The Widgets an existing Dashboard converts to: Date, Weather, each chosen Member's day, then Everyone's day. */

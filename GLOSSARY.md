@@ -43,7 +43,7 @@ One piece of a Dashboard, such as a Member's day, the weather or a note, with it
 _Avoid_: Block, tile, section, panel, card
 
 **Note**:
-A **Widget** showing a short message a Guardian wrote for one Dashboard, optionally only until a given date.
+A **Widget** showing a few words a Guardian wrote for one Dashboard, optionally only until a given date.
 _Avoid_: Announcement, message, memo
 
 **Weather Style**:

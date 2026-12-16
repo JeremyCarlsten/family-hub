@@ -1,6 +1,7 @@
 import { cloneElement } from 'react';
 import { toStaticHtml } from './static-html';
 import type { DashboardContent, LoadedWidget } from './dashboard';
+import { FRESHNESS_HEIGHT, FreshnessLine } from './freshness-line';
 import { kindOf } from './widgets/registry';
 import type { RenderContext } from './widgets/widget';
 
@@ -80,9 +81,9 @@ const shrunk = (w: LoadedWidget): LoadedWidget | null => {
  * Heights are each kind's estimate, measured from the PNG engine's drawing. A Device drawing the HTML in
  * other fonts may differ a little; the PNG is what Kindles show.
  */
-function fit(widgets: LoadedWidget[], room: Room): LoadedWidget[] {
+function fit(widgets: LoadedWidget[], room: Room, reserved: number): LoadedWidget[] {
   let fitted = widgets;
-  const available = room.height - 2 * PADDING;
+  const available = room.height - 2 * PADDING - reserved;
   let height = arrange(fitted, room.wide).height;
   while (height > available) {
     const options = fitted
@@ -133,9 +134,12 @@ function PieceView({ piece, ctx }: { piece: Piece; ctx: RenderContext }) {
 export function DashboardView({ content, room = PORTRAIT }: { content: DashboardContent; room?: Room }) {
   const ctx: RenderContext = { updatedLabel: content.updatedLabel, stale: content.stale };
   const { wide } = room;
-  const { top, columns } = arrange(fit(content.widgets, room), wide);
+  // Stale data is never silent (ADR 0003): without a Date Widget to say so, the warning stands at the top.
+  const warnAlone = content.stale && !content.widgets.some((w) => w.kind === 'date');
+  const { top, columns } = arrange(fit(content.widgets, room, warnAlone ? FRESHNESS_HEIGHT : 0), wide);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: PADDING, width: '100%', height: '100%', overflow: 'hidden' }}>
+      {warnAlone && <FreshnessLine {...ctx} />}
       {top.map((piece) => (
         <PieceView key="top" piece={piece} ctx={ctx} />
       ))}

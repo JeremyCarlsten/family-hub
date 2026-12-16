@@ -4,23 +4,47 @@ import type { DashboardContent, LoadedWidget } from './dashboard';
 import { kindOf } from './widgets/registry';
 import type { RenderContext } from './widgets/widget';
 
-/** Widgets drawn one after another (day Widgets) share a flow, two to a row on a wide screen. */
-const FLOWING = new Set(['member-day', 'everyone-day']);
-
 /**
- * Group the Widgets into the rows the picture is drawn in. A Weather Widget straight after the Date
- * sits in the Date's top-right corner, so converted Dashboards look as they always have.
+ * The pieces the picture is drawn from, in order: a Widget alone, two half-width Widgets side by side,
+ * or the Date with a Weather straight after it in its top-right corner (so converted Dashboards look as
+ * they always have).
  */
-function rowsOf(widgets: LoadedWidget[]): { flow: boolean; widgets: LoadedWidget[] }[] {
-  const rows: { flow: boolean; widgets: LoadedWidget[] }[] = [];
+type Piece = { kind: 'alone' | 'corner' | 'pair'; widgets: LoadedWidget[] };
+
+function piecesOf(widgets: LoadedWidget[], pairHalves: boolean): Piece[] {
+  const pieces: Piece[] = [];
   for (const w of widgets) {
-    const last = rows.at(-1);
-    const flow = FLOWING.has(w.kind);
-    if (last && flow && last.flow) last.widgets.push(w);
-    else if (last && w.kind === 'weather' && last.widgets.length === 1 && last.widgets[0].kind === 'date') last.widgets.push(w);
-    else rows.push({ flow, widgets: [w] });
+    const last = pieces.at(-1);
+    if (last?.kind === 'alone' && last.widgets[0].kind === 'date' && w.kind === 'weather') {
+      last.kind = 'corner';
+      last.widgets.push(w);
+    } else if (pairHalves && last?.kind === 'alone' && last.widgets[0].width === 'half' && w.width === 'half') {
+      last.kind = 'pair';
+      last.widgets.push(w);
+    } else {
+      pieces.push({ kind: 'alone', widgets: [w] });
+    }
   }
-  return rows;
+  return pieces;
+}
+
+const heightOf = (w: LoadedWidget) => kindOf(w.kind)?.height(w.data as never) ?? 0;
+const pieceHeight = (p: Piece) => Math.max(...p.widgets.map(heightOf));
+
+/** Split the pieces, in order, into a left and a right column whose heights are as close as can be. */
+function balance(pieces: Piece[]): [Piece[], Piece[]] {
+  const heights = pieces.map(pieceHeight);
+  const total = heights.reduce((a, b) => a + b, 0);
+  let best = pieces.length;
+  let bestTaller = total;
+  let left = 0;
+  for (let i = 0; i <= pieces.length; i++) {
+    const taller = Math.max(left, total - left);
+    // On a tie the later split wins, so the left column is the taller one.
+    if (taller <= bestTaller) [best, bestTaller] = [i, taller];
+    left += heights[i] ?? 0;
+  }
+  return [pieces.slice(0, best), pieces.slice(best)];
 }
 
 function draw(w: LoadedWidget, ctx: RenderContext, key: number) {
@@ -29,30 +53,59 @@ function draw(w: LoadedWidget, ctx: RenderContext, key: number) {
   return kind ? cloneElement(kind.render(w.data, ctx), { key }) : null;
 }
 
+function PieceView({ piece, ctx }: { piece: Piece; ctx: RenderContext }) {
+  if (piece.kind === 'pair')
+    return (
+      <div data-place="pair" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
+        {piece.widgets.map((w, i) => (
+          <div key={i} data-place="half" style={{ display: 'flex', width: '48%' }}>
+            {draw(w, ctx, 0)}
+          </div>
+        ))}
+      </div>
+    );
+  const alone = piece.widgets[0];
+  return (
+    <div style={{ display: 'flex', justifyContent: alone.kind === 'weather' ? 'flex-end' : 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
+      {piece.widgets.map((w, i) => draw(w, ctx, i))}
+    </div>
+  );
+}
+
 /**
- * Every rendering walks the Dashboard's Widgets in order (in two columns on a wide screen). Styles are inline flexbox
- * only, so the same tree renders as plain HTML (no JavaScript, old browsers) and as an image.
+ * Every rendering walks the Dashboard's Widgets in order (ADR 0001). A tall Device stacks them, two
+ * half-width Widgets in a row side by side; a wide one (after a Date at the top) fills down the left column, then the right, with
+ * the columns balanced and half-width ignored. Styles are inline flexbox only, so the same tree renders
+ * as plain HTML (no JavaScript, old browsers) and as an image.
  */
-export function DashboardView({ content, columns = 1 }: { content: DashboardContent; columns?: 1 | 2 }) {
-  const ctx: RenderContext = { updatedLabel: content.updatedLabel, stale: content.stale, columns };
+export function DashboardView({ content, wide = false }: { content: DashboardContent; wide?: boolean }) {
+  const ctx: RenderContext = { updatedLabel: content.updatedLabel, stale: content.stale };
+  const pieces = piecesOf(content.widgets, !wide);
+  // A Date at the top spans both columns on a wide Device, as it always has: half as wide, a long date would wrap.
+  const top = wide && pieces[0]?.widgets[0].kind === 'date' ? pieces.slice(0, 1) : [];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', color: '#000', background: '#fff', padding: 28, width: '100%', height: '100%', overflow: 'hidden' }}>
-      {rowsOf(content.widgets).map((row, i) =>
-        row.flow ? (
-          <div key={i} style={{ display: 'flex', flexDirection: columns === 2 ? 'row' : 'column', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-            {row.widgets.map((w, j) => draw(w, ctx, j))}
-          </div>
-        ) : (
-          <div key={i} style={{ display: 'flex', justifyContent: row.widgets[0].kind === 'weather' ? 'flex-end' : 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
-            {row.widgets.map((w, j) => draw(w, ctx, j))}
-          </div>
-        ),
+      {top.map((piece) => (
+        <PieceView key="top" piece={piece} ctx={ctx} />
+      ))}
+      {wide ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          {balance(pieces.slice(top.length)).map((column, i) => (
+            <div key={i} data-place="column" style={{ display: 'flex', flexDirection: 'column', width: '48%' }}>
+              {column.map((piece, j) => (
+                <PieceView key={j} piece={piece} ctx={ctx} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        pieces.map((piece, i) => <PieceView key={i} piece={piece} ctx={ctx} />)
       )}
     </div>
   );
 }
 
-export function renderDashboardHtml(content: DashboardContent): string {
+export function renderDashboardHtml(content: DashboardContent, wide = false): string {
   return (
     '<!DOCTYPE html>' +
     toStaticHtml(
@@ -65,7 +118,7 @@ export function renderDashboardHtml(content: DashboardContent): string {
           <title>Family Hub</title>
         </head>
         <body style={{ margin: 0 }}>
-          <DashboardView content={content} />
+          <DashboardView content={content} wide={wide} />
         </body>
       </html>,
     )

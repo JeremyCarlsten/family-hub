@@ -28,9 +28,36 @@ function labelOf(w: Widget, palette: PaletteEntry[]) {
   return w.kind === 'member-day' ? "A removed Member's day" : w.kind;
 }
 
+/** One setting's options as a row of buttons, the chosen one pressed. */
+function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <fieldset className="flex flex-wrap items-center gap-2">
+      <legend className="sr-only">{label}</legend>
+      <span aria-hidden className="w-24">{label}</span>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          onClick={() => onChange(o.id)}
+          aria-pressed={value === o.id}
+          className={`rounded px-2 py-0.5 text-xs ${value === o.id ? 'bg-stone-900 text-white' : 'border border-stone-300 bg-white hover:border-stone-500'}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+const WIDTHS = [
+  { id: 'full', label: 'Full' },
+  { id: 'half', label: 'Half' },
+] as const;
+
+const weatherStyleOf = (w: Widget) => WEATHER_STYLES.find((style) => style === w.settings.weatherStyle) ?? 'forecast';
+
 /** The row's key setting, so it reads at a glance without opening it. */
 function keySettingOf(w: Widget) {
-  if (w.kind === 'weather') return WEATHER_STYLE_LABELS[WEATHER_STYLES.find((s) => s === w.settings.weatherStyle) ?? 'forecast'];
+  if (w.kind === 'weather') return WEATHER_STYLE_LABELS[weatherStyleOf(w)];
   return null;
 }
 
@@ -129,6 +156,7 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
     });
   const update = (id: string, settings: Record<string, unknown>) =>
     setWidgets((ws) => ws.map((x) => (x.id === id ? { ...x, settings: { ...x.settings, ...settings } } : x)));
+  const setWidth = (id: string, width: Widget['width']) => setWidgets((ws) => ws.map((x) => (x.id === id ? { ...x, width } : x)));
   const remove = (id: string) => setWidgets((ws) => ws.filter((x) => x.id !== id));
 
   /** A drop on a row (or the end zone): a palette entry is added there, a dragged row moves there. */
@@ -234,6 +262,11 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
                     >
                       <span className="truncate">{labelOf(w, palette)}</span>
                       {keySetting && <span className="shrink-0 text-xs text-stone-500">· {keySetting}</span>}
+                      {w.width === 'half' && (
+                        <span className="shrink-0 text-xs text-stone-500" title="Half width">
+                          · ½
+                        </span>
+                      )}
                       <span aria-hidden className="ml-auto text-stone-400">{isOpen ? '▴' : '▾'}</span>
                     </button>
                     <button onClick={() => remove(w.id)} className="px-1 text-stone-400 hover:text-red-700" aria-label={`Remove ${labelOf(w, palette)}`}>
@@ -242,27 +275,16 @@ export function Builder({ dashboardId, name, saved, palette }: { dashboardId: st
                   </div>
                   {isOpen && (
                     <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2.5 py-2.5 text-[13px] text-stone-700">
-                      {w.kind === 'weather' ? (
-                        <fieldset className="flex flex-wrap items-center gap-2">
-                          <legend className="sr-only">Weather Style</legend>
-                          <span aria-hidden>Weather Style</span>
-                          {WEATHER_STYLES.map((style) => {
-                            const on = (w.settings.weatherStyle ?? 'forecast') === style;
-                            return (
-                              <button
-                                key={style}
-                                onClick={() => update(w.id, { weatherStyle: style })}
-                                aria-pressed={on}
-                                className={`rounded px-2 py-0.5 text-xs ${on ? 'bg-stone-900 text-white' : 'border border-stone-300 bg-white hover:border-stone-500'}`}
-                              >
-                                {WEATHER_STYLE_LABELS[style]}
-                              </button>
-                            );
-                          })}
-                        </fieldset>
-                      ) : (
-                        <span className="italic text-stone-500">No settings.</span>
+                      {w.kind === 'weather' && (
+                        <Choice
+                          label="Weather Style"
+                          options={WEATHER_STYLES.map((id) => ({ id, label: WEATHER_STYLE_LABELS[id] }))}
+                          value={weatherStyleOf(w)}
+                          onChange={(weatherStyle) => update(w.id, { weatherStyle })}
+                        />
                       )}
+                      <Choice label="Width" options={WIDTHS} value={w.width} onChange={(width) => setWidth(w.id, width)} />
+                      <p className="text-xs text-stone-500">Two half-width Widgets in a row sit side by side on a portrait Kindle.</p>
                       <div className="flex items-center gap-1">
                         <button onClick={() => moveBy(w.id, -1)} disabled={i === 0} className={`${quiet} h-7 text-xs`}>
                           Move up

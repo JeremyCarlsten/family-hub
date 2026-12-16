@@ -1,10 +1,13 @@
 import { toGroup, type DashboardGroup } from '../agenda';
-import { InvalidWidgetError, settingsObject, type RenderContext, type WidgetKind } from './widget';
+import { InvalidWidgetError, settingsObject, type WidgetKind } from './widget';
+
+/** The heading, then a line per Event (or "Nothing scheduled"), then "+N more". */
+const dayHeight = (g: DashboardGroup) => 67 + Math.max(g.events.length, 1) * 39 + (g.moreCount > 0 ? 35 : 0);
 
 /** One day's agenda under its heading. */
-function DayAgenda({ group, columns }: { group: DashboardGroup; columns: RenderContext['columns'] }) {
+function DayAgenda({ group }: { group: DashboardGroup }) {
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', marginTop: 22, flexShrink: 0, width: columns === 2 ? '48%' : '100%' }}>
+    <section style={{ display: 'flex', flexDirection: 'column', marginTop: 22, flexShrink: 0, width: '100%' }}>
       <h2 style={{ fontSize: 32, margin: 0, borderBottom: '3px solid #000', paddingBottom: 4 }}>{group.label}</h2>
       {group.events.length === 0 ? (
         <div style={{ display: 'flex', fontSize: 26, marginTop: 8, fontStyle: 'italic' }}>Nothing scheduled</div>
@@ -37,7 +40,8 @@ export const memberDay: WidgetKind<{ memberId: string }, DashboardGroup> = {
     if (!member) return null;
     return toGroup(member.displayName, member.color, await ctx.occurrencesFor(member.id), ctx.day);
   },
-  render: (group, ctx) => <DayAgenda group={group} columns={ctx.columns} />,
+  height: dayHeight,
+  render: (group) => <DayAgenda group={group} />,
 };
 
 /** Events from Calendars mapped to everyone; shows nothing on a day without any. */
@@ -52,5 +56,6 @@ export const everyoneDay: WidgetKind<Record<string, never>, DashboardGroup> = {
     const occurrences = await ctx.occurrencesFor('everyone');
     return occurrences.length ? toGroup('Everyone', null, occurrences, ctx.day) : null;
   },
-  render: (group, ctx) => <DayAgenda group={group} columns={ctx.columns} />,
+  height: dayHeight,
+  render: (group) => <DayAgenda group={group} />,
 };

@@ -93,7 +93,7 @@ describe('the Dashboard builder', () => {
     const credential = await t.deviceFor(dashboard.id);
     const before = await t.view(credential);
 
-    const preview = await t.hub.dashboards.previewHtml(t.household.id, dashboard.id, [widget.memberDay(t.sam.id), widget.everyoneDay()]);
+    const preview = await t.hub.dashboards.previewHtml(t.household.id, dashboard.id, { widgets: [widget.memberDay(t.sam.id), widget.everyoneDay()] });
     expect(visibleText(preview)).toMatch(/^Family Hub\nSam\nNothing scheduled\nEveryone\n6:00 PM – 7:00 PM Family dinner$/);
     expect(await t.view(credential)).toBe(before);
   });
@@ -110,7 +110,7 @@ describe('the Dashboard builder', () => {
   it('refuses a preview with Widgets that could not be saved', async () => {
     const t = await household();
     const dashboard = await t.hub.dashboards.create(t.household.id, { name: 'Hallway' });
-    await expect(t.hub.dashboards.previewHtml(t.household.id, dashboard.id, [{ kind: 'chores' }])).rejects.toThrow();
+    await expect(t.hub.dashboards.previewHtml(t.household.id, dashboard.id, { widgets: [{ kind: 'chores' }] })).rejects.toThrow();
   });
 
   it("opens only the Guardian's own Household's Dashboards", async () => {

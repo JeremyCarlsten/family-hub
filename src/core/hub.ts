@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { buildDashboard } from './dashboard';
 import { renderDashboardHtml } from './render-html';
 import { nextPollSeconds } from './polling';
-import { renderDashboardPng, type ImageSpec } from './render-png';
+import { viewedSize, renderDashboardPng, type ImageSpec } from './render-png';
 import type { DashboardContent } from './dashboard';
 import type { CalendarProvider } from './calendar-provider';
 import type { CalendarMembers, Dashboard, Device, Household, QuietHours, Store } from './store';
@@ -178,9 +178,15 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       const png = await renderDashboardPng(snapshot.content, snapshot.image);
       return new Response(new Uint8Array(png), { headers: { 'content-type': 'image/png', 'cache-control': cacheControl } });
     }
-    return new Response(renderDashboardHtml(snapshot.content), {
+    return new Response(renderDashboardHtml(snapshot.content, viewedSize(snapshot.image).wide), {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl },
     });
+  }
+
+  /** A preview drawn upright at the size asked for, within what a Device could report. */
+  function previewSpec(p: { width?: number; height?: number }): ImageSpec {
+    const size = (n: number | undefined, otherwise: number) => (Number.isInteger(n) && n! >= 100 && n! <= 4000 ? n! : otherwise);
+    return { width: size(p.width, 758), height: size(p.height, 1024), orientation: 'portrait', grayLevels: 16 };
   }
 
   /** Load something a Guardian asked to change, refusing anything outside their Household. */
@@ -294,15 +300,17 @@ export function createHub({ store, clock, calendarProvider, weatherProvider, ren
       get: (householdId: string, dashboardId: string) => owned(householdId, store.getDashboard(dashboardId), 'Dashboard'),
       /** What the builder can add: each kind of Widget, with one Member's day per Member. */
       palette: async (householdId: string) => palette(await store.listMembers(householdId)),
-      /** The Dashboard as a Device would show it now, as plain HTML; with `widgets`, as it would show those unsaved. */
-      async previewHtml(householdId: string, dashboardId: string, widgets?: WidgetInput[]) {
-        return renderDashboardHtml(await previewContent(householdId, dashboardId, widgets));
+      /**
+       * The Dashboard as a Device would show it now, as plain HTML; with `widgets`, as it would show those unsaved;
+       * with `size`, laid out for a Device of that size (portrait by default).
+       */
+      async previewHtml(householdId: string, dashboardId: string, p: { widgets?: WidgetInput[]; width?: number; height?: number } = {}) {
+        const content = await previewContent(householdId, dashboardId, p.widgets);
+        return renderDashboardHtml(content, viewedSize(previewSpec(p)).wide);
       },
       /** The picture a Device of this size would get, upright; with `widgets`, as it would show those unsaved. */
       async previewPng(householdId: string, dashboardId: string, p: { widgets?: WidgetInput[]; width: number; height: number }) {
-        const content = await previewContent(householdId, dashboardId, p.widgets);
-        const size = (n: number) => (Number.isInteger(n) && n >= 100 && n <= 4000 ? n : 758);
-        return renderDashboardPng(content, { width: size(p.width), height: size(p.height), orientation: 'portrait', grayLevels: 16 });
+        return renderDashboardPng(await previewContent(householdId, dashboardId, p.widgets), previewSpec(p));
       },
       async remove(householdId: string, dashboardId: string) {
         await owned(householdId, store.getDashboard(dashboardId), 'Dashboard');
